@@ -40,7 +40,7 @@ me/fulcanelly/dreamtp/
 	point/
 		model/ShowcasePoint.java           # admin-registered location
 		repository/ShowcasePointRepository.java  # add/remove/list points                  [done]
-		commands/DreamPointCommands.java   # /dream add|remove|list                        [done]
+		commands/DreamPointCommands.java   # /dream add|remove|list via Incendo Cloud                       [done]
 	teleport/
 		DreamHopSequencer.java             # N hops around target, particles/sound
 		SafeLocationFinder.java            # collision/void/lava check     [STUB - open question]

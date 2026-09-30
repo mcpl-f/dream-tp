@@ -15,8 +15,10 @@ public final class ShowcasePointRepository {
 
     private final Connection connection;
 
+    /** @throws DuplicatePointKeyException if a point with this key already exists */
     public synchronized ShowcasePoint insert(
-            String name,
+            String key,
+            String description,
             String createdByMcName,
             String world,
             double x,
@@ -24,42 +26,47 @@ public final class ShowcasePointRepository {
             double z,
             float yaw,
             float pitch) throws SQLException {
+        if (findByKey(key).isPresent()) {
+            throw new DuplicatePointKeyException(key);
+        }
+
         try (var statement = connection.prepareStatement("""
                 INSERT INTO showcase_points(
-                  name, world, x, y, z, yaw, pitch, created_by_mc_name, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  point_key, description, world, x, y, z, yaw, pitch, created_by_mc_name, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, java.sql.Statement.RETURN_GENERATED_KEYS)) {
-            statement.setString(1, name);
-            statement.setString(2, world);
-            statement.setDouble(3, x);
-            statement.setDouble(4, y);
-            statement.setDouble(5, z);
-            statement.setFloat(6, yaw);
-            statement.setFloat(7, pitch);
-            statement.setString(8, createdByMcName);
-            statement.setLong(9, System.currentTimeMillis());
+            statement.setString(1, key);
+            statement.setString(2, description);
+            statement.setString(3, world);
+            statement.setDouble(4, x);
+            statement.setDouble(5, y);
+            statement.setDouble(6, z);
+            statement.setFloat(7, yaw);
+            statement.setFloat(8, pitch);
+            statement.setString(9, createdByMcName);
+            statement.setLong(10, System.currentTimeMillis());
             statement.executeUpdate();
 
             try (var keys = statement.getGeneratedKeys()) {
                 if (keys.next()) {
-                    return new ShowcasePoint(keys.getLong(1), name, world, x, y, z, yaw, pitch);
+                    return new ShowcasePoint(keys.getLong(1), key, description, world, x, y, z, yaw, pitch);
                 }
             }
         }
         throw new SQLException("showcase_points id was not generated");
     }
 
-    public synchronized boolean removeByName(String name) throws SQLException {
-        try (var statement = connection.prepareStatement("DELETE FROM showcase_points WHERE name = ?")) {
-            statement.setString(1, name);
+    public synchronized boolean removeByKey(String key) throws SQLException {
+        try (var statement = connection.prepareStatement("DELETE FROM showcase_points WHERE point_key = ?")) {
+            statement.setString(1, key);
             return statement.executeUpdate() > 0;
         }
     }
 
-    public synchronized Optional<ShowcasePoint> findByName(String name) throws SQLException {
+    public synchronized Optional<ShowcasePoint> findByKey(String key) throws SQLException {
         try (var statement = connection.prepareStatement(
-                "SELECT * FROM showcase_points WHERE name = ?")) {
-            statement.setString(1, name);
+                "SELECT * FROM showcase_points WHERE point_key = ?")) {
+            statement.setString(1, key);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(mapRow(rows)) : Optional.empty();
             }
@@ -80,7 +87,8 @@ public final class ShowcasePointRepository {
     private ShowcasePoint mapRow(ResultSet rows) throws SQLException {
         return new ShowcasePoint(
                 rows.getLong("id"),
-                rows.getString("name"),
+                rows.getString("point_key"),
+                rows.getString("description"),
                 rows.getString("world"),
                 rows.getDouble("x"),
                 rows.getDouble("y"),

@@ -23,6 +23,8 @@ import me.fulcanelly.dreamtp.teleport.DreamHopSequencer;
 import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
 
 import org.bukkit.scheduler.BukkitTask;
+import org.incendo.cloud.execution.ExecutionCoordinator;
+import org.incendo.cloud.paper.LegacyPaperCommandManager;
 
 import java.sql.SQLException;
 
@@ -61,7 +63,7 @@ public final class DreamTpBootstrap {
             CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
 
             registerListeners(config, eligibility, coordinator, messages, countdown);
-            registerCommand(points);
+            registerCommands(points);
             BukkitTask periodicTask = scheduleTeleports(coordinator, eligibility, config.schedule().intervalTicks());
 
             return new DreamTpRuntime(periodicTask, database);
@@ -89,13 +91,9 @@ public final class DreamTpBootstrap {
                 new DreamInteractionListener(config.interaction(), coordinator, messages), plugin);
     }
 
-    private void registerCommand(ShowcasePointRepository points) {
-        var command = plugin.getCommand("dream");
-        if (command != null) {
-            command.setExecutor(new DreamPointCommands(points));
-        } else {
-            plugin.getLogger().warning("Command dream is missing from plugin.yml");
-        }
+    private void registerCommands(ShowcasePointRepository points) {
+        var manager = LegacyPaperCommandManager.createNative(plugin, ExecutionCoordinator.simpleCoordinator());
+        new DreamPointCommands(points).register(manager);
     }
 
     private BukkitTask scheduleTeleports(

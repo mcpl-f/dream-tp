@@ -14,7 +14,7 @@ import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 class ShowcasePointSelectorTest {
 
     private static ShowcasePoint point(long id) {
-        return new ShowcasePoint(id, "p" + id, "world", 0, 64, 0, 0f, 0f);
+        return new ShowcasePoint(id, "p" + id, null, "world", 0, 64, 0, 0f, 0f);
     }
 
     @Test

@@ -26,6 +26,10 @@ public final class MigrationRunner {
             applyBaseline();
             markApplied(0);
         }
+        if (!applied.contains(1)) {
+            applyPointKeyAndDescription();
+            markApplied(1);
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -73,6 +77,12 @@ public final class MigrationRunner {
                   started_at INTEGER NOT NULL
                 )
                 """);
+    }
+
+    // Points are identified by an admin-facing key (was a free-form name) and can carry a description.
+    private void applyPointKeyAndDescription() throws SQLException {
+        execute("ALTER TABLE showcase_points RENAME COLUMN name TO point_key");
+        execute("ALTER TABLE showcase_points ADD COLUMN description TEXT");
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

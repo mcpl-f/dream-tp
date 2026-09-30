@@ -9,12 +9,7 @@ main: me.fulcanelly.dreamtp.DreamTeleportPlugin
 softdepend:
   - tg-bridge-boundary-guard
 
-commands:
-  dream:
-    description: Manage DreamTP showcase points
-    usage: /dream <add|remove|list> [name]
-    permission: dreamtp.command.admin
-
+# /dream is registered at runtime by Incendo Cloud (see DreamPointCommands), so it is not listed here.
 permissions:
   dreamtp.command.admin:
     description: Allows managing showcase points

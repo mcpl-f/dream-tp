@@ -33,8 +33,8 @@ Needs only Spigot/Paper 1.16+. No hard dependency on tg-bridge or tg-bridge-boun
 Drop the jar in `plugins/`, start once, then register showcase points in-game:
 
 ```
-/dream add <name>       # registers your current position
-/dream remove <name>
+/dream add <key> [description...]   # registers your exact position + facing; key like castle/main (English letters and '/')
+/dream remove <key>                 # tab-completes existing keys
 /dream list
 ```
 
