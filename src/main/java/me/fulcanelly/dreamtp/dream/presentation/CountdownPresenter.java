@@ -1,34 +1,27 @@
 package me.fulcanelly.dreamtp.dream.presentation;
 
 import lombok.RequiredArgsConstructor;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings.CountdownDisplay;
 
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
-/** Sends a once-a-second "dream starts in N" message, then runs a callback when it hits zero. */
+/** Renders "N seconds left" for a countdown; ticking it down is {@code DreamSchedule}'s job. */
 @RequiredArgsConstructor
 public final class CountdownPresenter {
 
-    private static final long TICKS_PER_SECOND = 20L;
+    private static final int TITLE_FADE_IN_TICKS = 0;
+    private static final int TITLE_STAY_TICKS = 25;
+    private static final int TITLE_FADE_OUT_TICKS = 5;
 
-    private final Plugin plugin;
     private final DreamMessageService messages;
+    private final CountdownDisplay display;
 
-    public void start(Player player, long seconds, Runnable onFinished) {
-        tick(player, seconds, onFinished);
-    }
-
-    private void tick(Player player, long secondsRemaining, Runnable onFinished) {
-        if (!player.isOnline()) {
-            return;
+    public void show(Player player, long secondsRemaining) {
+        String text = messages.countdown(player, secondsRemaining);
+        if (display == CountdownDisplay.TITLE) {
+            player.sendTitle(text, "", TITLE_FADE_IN_TICKS, TITLE_STAY_TICKS, TITLE_FADE_OUT_TICKS);
         }
-        if (secondsRemaining <= 0) {
-            onFinished.run();
-            return;
-        }
-
-        player.sendMessage(messages.countdown(player, secondsRemaining));
-        plugin.getServer().getScheduler().runTaskLater(
-                plugin, () -> tick(player, secondsRemaining - 1, onFinished), TICKS_PER_SECOND);
+        // Chat is also the fallback for clients/players that hide titles.
+        player.sendMessage(text);
     }
 }

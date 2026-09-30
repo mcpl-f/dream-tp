@@ -8,6 +8,7 @@ import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
+import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionContext;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionResult;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
@@ -37,6 +38,9 @@ import java.util.logging.Logger;
  * ends the dream; otherwise the selection strategy picks a point, and {@code EXHAUSTED} from it
  * is itself the natural completion. Ending runs the configured exit strategy.
  *
+ * Timers and countdowns are {@link DreamSchedule}'s: every successful arrival starts a fresh interval,
+ * and any new transition (timer due, or an interaction via {@link #interrupt}) cancels the old one first.
+ *
  * Live sessions are kept in memory, so {@link #isActive} is safe on hot paths; the repository
  * is only written for durability and read once by {@link #restoreActiveSessions()}.
  *
@@ -54,6 +58,7 @@ public final class DreamCoordinator {
     private final List<DreamEndCondition> endConditions;
     private final DreamExitStrategy exit;
     private final TeleportStrategy teleport;
+    private final DreamSchedule schedule;
     private final Server server;
     private final Logger logger;
 
@@ -83,7 +88,30 @@ public final class DreamCoordinator {
         nextPoint(player, session);
     }
 
+    /**
+     * An interaction-triggered transition: skips any timer/countdown and moves the player on next tick.
+     * Returns false if the player has no dream or one such transition is already queued.
+     */
+    public boolean interrupt(Player player) {
+        return isActive(player) && schedule.triggerNow(player, () -> nextPointLogged(player));
+    }
+
+    private void nextPointLogged(Player player) {
+        DreamSession session = activeSessions.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        try {
+            nextPoint(player, session);
+        } catch (SQLException e) {
+            logger.warning("DreamTP failed to move " + player.getName() + " on: " + e.getMessage());
+        }
+    }
+
     private void nextPoint(Player player, DreamSession session) throws SQLException {
+        // A newer transition replaces any pending timer/countdown for this player.
+        schedule.cancel(player);
+
         DreamContext context = new DreamContext(player, session);
         if (endConditions.stream().anyMatch(condition -> condition.shouldEnd(context))) {
             endSession(player);
@@ -108,22 +136,26 @@ public final class DreamCoordinator {
         // One sequence per player: a newer transition replaces an older pending one.
         session.cancelTeleport();
         TeleportSequence sequence = teleport.teleport(
-                player, toLocation(point, world), outcome -> onTeleportFinished(session, point, outcome));
+                player, toLocation(point, world), outcome -> onTeleportFinished(player, session, point, outcome));
         if (sequence.isActive()) {
             session.setTeleport(sequence);
         }
     }
 
     // Progress is committed only once the player actually reached the point.
-    private void onTeleportFinished(DreamSession session, ShowcasePoint point, TeleportOutcome outcome) {
-        if (outcome != TeleportOutcome.ARRIVED) {
-            return;
+    private void onTeleportFinished(
+            Player player, DreamSession session, ShowcasePoint point, TeleportOutcome outcome) {
+        if (outcome == TeleportOutcome.ARRIVED) {
+            try {
+                session.setLastPointId(point.getId());
+                visits.recordVisit(session.getPlayerId(), point.getId());
+            } catch (SQLException e) {
+                logger.warning("DreamTP failed to record visit of \"" + point.getKey() + "\": " + e.getMessage());
+            }
         }
-        try {
-            session.setLastPointId(point.getId());
-            visits.recordVisit(session.getPlayerId(), point.getId());
-        } catch (SQLException e) {
-            logger.warning("DreamTP failed to record visit of \"" + point.getKey() + "\": " + e.getMessage());
+        // Arrived: fresh interval. Failed but still here: try again after one. Offline: nothing to schedule.
+        if (player.isOnline() && activeSessions.get(session.getPlayerId()) == session) {
+            schedule.reset(player, () -> nextPointLogged(player));
         }
     }
 
@@ -134,6 +166,7 @@ public final class DreamCoordinator {
         if (session == null) {
             return;
         }
+        schedule.cancel(player);
         session.cancelTeleport();
         exit.finish(new DreamContext(player, session));
         sessions.end(playerId);

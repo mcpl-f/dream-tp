@@ -44,13 +44,7 @@ public record DreamTpConfig(
     public record ScheduleSettings(
             int firstDelaySeconds, int intervalSeconds, int countdownSeconds, CountdownDisplay countdownDisplay) {
 
-        private static final long TICKS_PER_SECOND = 20L;
-
         public enum CountdownDisplay { CHAT, TITLE }
-
-        public long intervalTicks() {
-            return intervalSeconds * TICKS_PER_SECOND;
-        }
     }
 
     public record InteractionSettings(

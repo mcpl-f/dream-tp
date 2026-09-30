@@ -11,7 +11,7 @@ me/fulcanelly/dreamtp/
 	DreamTeleportPlugin.java            # Bukkit entrypoint; config + lifecycle
 	boot/
 		DreamTpBootstrap.java              # composition root: build db/repos/services, register listeners/command/job
-		DreamTpRuntime.java                # owns shutdown cleanup: periodic task + db connection
+		DreamTpRuntime.java                # owns shutdown cleanup: pending player timers + db connection
 	config/
 		DreamTpConfig.java                 # typed, validated settings records (one per config.yml section)
 		ConfigLoader.java                  # the only raw-YAML reader; config.yml -> DreamTpConfig, lang/*.yml -> MessageCatalog
@@ -39,13 +39,14 @@ me/fulcanelly/dreamtp/
 			ReturnToOriginExitStrategy.java   # exit.mode: return-origin                    [done, tested]
 			StayAtLastPointExitStrategy.java  # exit.mode: stay                             [done, tested]
 		schedule/
-			DreamSchedule.java                # every interval, request the next point for each active dreamer
+			DreamSchedule.java                # per-player timer -> countdown -> next point; reset / cancel / triggerNow
 		presentation/
-			CountdownPresenter.java           # once-a-second countdown, then callback
+			CountdownPresenter.java           # renders "N seconds left" as chat or title (+chat)
 			DreamMessageService.java          # countdown + random "it was just a dream" line
 		listeners/
 			PlayerJoinListener.java           # join -> countdown -> first teleport         [done]
-			DreamInteractionListener.java     # cancel break/place/container/interact mid-dream
+			DreamInteractionListener.java     # cancel protected interaction, interrupt line, immediate next point
+			InteractionPolicy.java            # which interactions trigger (doors/buttons/levers allowed)
 		repository/
 			DreamSessionRepository.java       # durable active session + return position    [done]
 			PointVisitRepository.java         # per-player visit counts                     [done]
@@ -80,27 +81,21 @@ PlayerJoinEvent
 			-> TeleportStrategy (direct, or hop = N safe random spots around it) ends at the exact point
 				 -> visit + lastPoint are committed only after that final arrival
 
-DreamSchedule (every teleport.interval-seconds)
-	-> for each online player with an active session:
-			 beginOrContinue again (same next-point flow; it may end the dream)
+Successful arrival
+	-> DreamSchedule.reset: interval-seconds -> countdown-seconds -> next-point flow (may end the dream)
 
 Protected interaction (break/place/container/interact) while session active
 	-> DreamInteractionListener cancels it, shows a random on-interrupt line
-	-> does NOT yet decide return-vs-continue - see open-questions.md#interrupt-vs-natural-end
+	-> coordinator.interrupt: cancels the timer/countdown, next tick runs the next-point flow (no countdown)
+	-> several events from one action collapse into one transition
 ```
 
-## P2: Decide the Interrupt Question
+## P3: Polish
 
-- Resolve open-questions.md#interrupt-vs-natural-end: does a punished interaction end the session, immediately re-teleport within the same session, or just cancel-and-message? This decides whether `DreamInteractionListener` calls into `DreamCoordinator` at all.
-- Resolve #scope-of-active while here - is "mid-dream" the whole session, or only while standing within some radius of the current point?
-
-## P3: Config Validation + Polish
-
-- Validate `effects.hop-particle` / `effects.hop-sound` against the `Particle`/`Sound` enums at startup (fail fast like boundary-guard's `ConfigValidator`), instead of swallowing `IllegalArgumentException` per-hop as it does now.
 - Narrow `DreamInteractionListener`'s container detection from "any `InventoryHolder` block" to an explicit list.
-- Decide open-questions.md#late-joiners (does the periodic job also bootstrap eligible players with no session yet, e.g. after a reload).
+- Decide open-questions.md#late-joiners (should eligible players with no session, e.g. after a reload, be bootstrapped?).
 
 ## P4: Verify
 
 - Unit tests for `DreamCoordinator` (mock repositories) (`SafeLocationFinder` and the teleport strategies are covered).
-- Manual test on a dev server: join under an alt with low playtime, confirm countdown -> hops -> periodic re-teleport -> punishment message -> eventual return once `max-playtime-hours` is exceeded (temporarily set low for testing).
+- Manual test on a dev server: join under an alt with low playtime, confirm countdown -> hops -> timer/countdown re-teleport -> punishment message + immediate teleport -> eventual return once `max-playtime-hours` is exceeded (temporarily set low for testing).

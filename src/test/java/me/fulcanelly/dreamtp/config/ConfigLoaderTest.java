@@ -57,7 +57,7 @@ class ConfigLoaderTest {
             assertEquals(350L, config.teleport().hop().delayMillis());
             assertEquals(Particle.PORTAL, config.teleport().effects().particle());
             assertEquals(Sound.ENTITY_ENDERMAN_TELEPORT, config.teleport().effects().sound());
-            assertEquals(30 * 20L, config.schedule().intervalTicks());
+            assertEquals(30, config.schedule().intervalSeconds());
             assertTrue(config.interaction().blockBreak());
             assertTrue(config.interaction().allow().doors());
         }

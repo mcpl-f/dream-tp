@@ -20,6 +20,7 @@ import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
 import me.fulcanelly.dreamtp.dream.exit.ReturnToOriginExitStrategy;
 import me.fulcanelly.dreamtp.dream.exit.StayAtLastPointExitStrategy;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
+import me.fulcanelly.dreamtp.dream.listeners.InteractionPolicy;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
@@ -39,7 +40,6 @@ import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
 import me.fulcanelly.dreamtp.teleport.TeleportEffects;
 import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
 
-import org.bukkit.scheduler.BukkitTask;
 import org.incendo.cloud.execution.ExecutionCoordinator;
 import org.incendo.cloud.paper.LegacyPaperCommandManager;
 
@@ -70,6 +70,9 @@ public final class DreamTpBootstrap {
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
 
             PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
+            DreamMessageService messages = new DreamMessageService(catalog);
+            DreamSchedule schedule = new DreamSchedule(
+                    plugin, config.schedule(), new CountdownPresenter(messages, config.schedule().countdownDisplay()));
             DreamCoordinator coordinator = new DreamCoordinator(
                     sessions,
                     points,
@@ -78,17 +81,15 @@ public final class DreamTpBootstrap {
                     endConditions(config.end()),
                     exitStrategy(config.exit()),
                     teleportStrategy(config.teleport()),
+                    schedule,
                     plugin.getServer(),
                     plugin.getLogger());
             coordinator.restoreActiveSessions();
-            DreamMessageService messages = new DreamMessageService(catalog);
-            CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
 
-            registerListeners(config, eligibility, coordinator, messages, countdown);
+            registerListeners(config, eligibility, coordinator, schedule, messages);
             registerCommands(points);
-            BukkitTask periodicTask = scheduleTeleports(coordinator, config.schedule().intervalTicks());
 
-            return new DreamTpRuntime(periodicTask, database);
+            return new DreamTpRuntime(schedule, database);
         } catch (RuntimeException | SQLException e) {
             database.close();
             throw e;
@@ -142,22 +143,18 @@ public final class DreamTpBootstrap {
             DreamTpConfig config,
             PlayerEligibilityStrategy eligibility,
             DreamCoordinator coordinator,
-            DreamMessageService messages,
-            CountdownPresenter countdown) {
+            DreamSchedule schedule,
+            DreamMessageService messages) {
         plugin.getServer().getPluginManager().registerEvents(
-                new PlayerJoinListener(plugin, config.schedule(), eligibility, coordinator, countdown), plugin);
+                new PlayerJoinListener(plugin, eligibility, coordinator, schedule), plugin);
         plugin.getServer().getPluginManager().registerEvents(
-                new DreamInteractionListener(config.interaction(), coordinator, messages), plugin);
+                new DreamInteractionListener(
+                        plugin, new InteractionPolicy(config.interaction()), coordinator, messages),
+                plugin);
     }
 
     private void registerCommands(ShowcasePointRepository points) {
         var manager = LegacyPaperCommandManager.createNative(plugin, ExecutionCoordinator.simpleCoordinator());
         new DreamPointCommands(points).register(manager);
-    }
-
-    private BukkitTask scheduleTeleports(
-            DreamCoordinator coordinator, long periodTicks) {
-        return plugin.getServer().getScheduler().runTaskTimer(
-                plugin, new DreamSchedule(plugin, coordinator), periodTicks, periodTicks);
     }
 }

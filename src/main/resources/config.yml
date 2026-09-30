@@ -33,12 +33,15 @@ teleport:
     sound: ENTITY_ENDERMAN_TELEPORT
 
 schedule:
+  # Countdown shown after joining, before the very first teleport.
   first-delay-seconds: 3
+  # Time spent at a point before the next-teleport countdown starts (restarts after every arrival).
   interval-seconds: 30
+  # Length of that countdown; 0 teleports as soon as the interval is over.
   countdown-seconds: 3
-  countdown-display: title # chat | title (title also falls back to chat)
+  countdown-display: title # chat | title (title is always mirrored in chat)
 
-# Which player actions are cancelled (and answered with an on-interrupt line) during a dream.
+# Protected actions are cancelled and answered with an on-interrupt line; the player is sent to the next point right away.
 interaction:
   block-break: true
   block-place: true
@@ -51,5 +54,5 @@ interaction:
     buttons: true
     levers: true
 
-  # Adventure mode cancels block breaking itself, so also react to the arm swing.
+  # Adventure mode cancels block breaking itself, so also react to an arm swing that came with no other interaction.
   adventure-arm-swing-fallback: false

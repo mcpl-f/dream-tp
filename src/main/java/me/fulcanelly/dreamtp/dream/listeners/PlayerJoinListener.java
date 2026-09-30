@@ -1,10 +1,9 @@
 package me.fulcanelly.dreamtp.dream.listeners;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
-import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
+import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,15 +13,14 @@ import org.bukkit.plugin.Plugin;
 
 import java.sql.SQLException;
 
-/** On join, counts down ({@code teleport.first-delay-seconds}) then starts the dream. */
+/** On join, counts down ({@code schedule.first-delay-seconds}) then starts the dream. */
 @RequiredArgsConstructor
 public final class PlayerJoinListener implements Listener {
 
     private final Plugin plugin;
-    private final ScheduleSettings schedule;
     private final PlayerEligibilityStrategy eligibility;
     private final DreamCoordinator dreamSessions;
-    private final CountdownPresenter countdown;
+    private final DreamSchedule schedule;
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
@@ -30,7 +28,7 @@ public final class PlayerJoinListener implements Listener {
         if (!eligibility.isEligible(player)) {
             return;
         }
-        countdown.start(player, schedule.firstDelaySeconds(), () -> startDream(player));
+        schedule.initialCountdown(player, () -> startDream(player));
     }
 
     private void startDream(Player player) {

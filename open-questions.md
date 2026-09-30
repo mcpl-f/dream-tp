@@ -12,16 +12,9 @@ Carried over from the original design notes, plus what came up while scaffolding
 
 `SafeLocationFinder` (issue #4) ships a conservative version: within the hop radius, nearest-to-target height first, free feet/head space, solid non-liquid support, no lava/water/fire/magma/cactus/cobweb. Still open: should water be valid, and should leaves/slabs/carpets count as support? Both are rejected for now; widen `isSafeStanding` if showcase areas need it. Full pathfinding stays out of scope.
 
-## Interrupt vs. natural end
-
-`DreamCoordinator.endSession` (runs the configured exit strategy) and `DreamInteractionListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
-
-- Does a punished interaction end the session (same as aging out), just trigger an immediate extra hop within the same session, or only cancel + message with no teleport at all?
-- Should punishment use the exit strategy at all, or does it need its own behavior?
-
 ## Scope of active
 
-Both the config comment on the `interaction` section and `DreamInteractionListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Pick one before wiring P2.
+Both the config comment on the `interaction` section and `DreamInteractionListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Not decided; for now "mid-dream" is the whole session.
 
 ## No points registered
 
@@ -29,7 +22,7 @@ With no points registered, finite selection is immediately `EXHAUSTED`, so a joi
 
 ## Late joiners
 
-`DreamSchedule` only continues sessions `PlayerJoinListener` already started. A player online when the plugin is first installed, or across a `/reload`, never gets an initial session and so is invisible to the periodic job too. Decide whether the job should also bootstrap eligible online players it finds with no active session, or whether "only triggers on join" is fine.
+Only `PlayerJoinListener` starts a dream (after the initial countdown), and only `DreamSchedule` timers started by an arrival keep it going. A player online when the plugin is first installed, or across a `/reload`, never gets a session. Also, sessions restored from the database after a restart have no timer until their player rejoins (lifecycle/rejoin is #6). Decide whether "only triggers on join" is fine.
 
 ## Interop with tg-bridge-boundary-guard
 
