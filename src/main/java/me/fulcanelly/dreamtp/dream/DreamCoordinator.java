@@ -9,7 +9,9 @@ import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.selection.ShowcasePointSelector;
 import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
-import me.fulcanelly.dreamtp.teleport.DreamHopSequencer;
+import me.fulcanelly.dreamtp.teleport.TeleportOutcome;
+import me.fulcanelly.dreamtp.teleport.TeleportSequence;
+import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
 
 /**
  * Entry point for everything Dream-related that listeners and jobs need: starting a player's
@@ -43,8 +46,9 @@ public final class DreamCoordinator {
     private final ShowcasePointRepository points;
     private final PointVisitRepository visits;
     private final ShowcasePointSelector selector;
-    private final DreamHopSequencer hopSequencer;
+    private final TeleportStrategy teleport;
     private final ExitSettings exit;
+    private final Logger logger;
     private final Random random = new Random();
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
@@ -86,12 +90,37 @@ public final class DreamCoordinator {
         Map<Long, Integer> visitCounts = visits.visitCountsFor(playerId);
 
         Optional<ShowcasePoint> chosen = selector.select(allPoints, visitCounts, session.getLastPointId());
-        chosen.ifPresent(point -> {
+        if (chosen.isEmpty()) {
+            return;
+        }
+
+        ShowcasePoint point = chosen.get();
+        World world = Bukkit.getWorld(point.getWorld());
+        if (world == null) {
+            logger.warning("DreamTP point \"" + point.getKey() + "\" is in unloaded/missing world "
+                    + point.getWorld() + "; skipping it");
+            return;
+        }
+
+        // One sequence per player: a newer transition replaces an older pending one.
+        session.cancelTeleport();
+        TeleportSequence sequence = teleport.teleport(
+                player, toLocation(point, world), outcome -> onTeleportFinished(session, point, outcome));
+        if (sequence.isActive()) {
+            session.setTeleport(sequence);
+        }
+    }
+
+    // Progress is committed only once the player actually reached the point.
+    private void onTeleportFinished(DreamSession session, ShowcasePoint point, TeleportOutcome outcome) {
+        if (outcome != TeleportOutcome.ARRIVED) {
+            return;
+        }
+        try {
             session.setLastPointId(point.getId());
-            hopSequencer.teleport(player, toLocation(point));
-        });
-        if (chosen.isPresent()) {
-            visits.recordVisit(playerId, chosen.get().getId());
+            visits.recordVisit(session.getPlayerId(), point.getId());
+        } catch (SQLException e) {
+            logger.warning("DreamTP failed to record visit of \"" + point.getKey() + "\": " + e.getMessage());
         }
     }
 
@@ -112,6 +141,7 @@ public final class DreamCoordinator {
         if (session == null) {
             return;
         }
+        session.cancelTeleport();
         if (exit.mode() == ExitSettings.Mode.RETURN_ORIGIN && random.nextDouble() < exit.returnChance()) {
             player.teleport(toLocation(session.getOriginal()));
         }
@@ -128,8 +158,7 @@ public final class DreamCoordinator {
                 location.getPitch());
     }
 
-    private Location toLocation(ShowcasePoint point) {
-        World world = Bukkit.getWorld(point.getWorld());
+    private Location toLocation(ShowcasePoint point, World world) {
         return new Location(world, point.getX(), point.getY(), point.getZ(), point.getYaw(), point.getPitch());
     }
 

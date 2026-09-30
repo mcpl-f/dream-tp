@@ -44,8 +44,13 @@ me/fulcanelly/dreamtp/
 		repository/ShowcasePointRepository.java  # add/remove/list points                  [done]
 		commands/DreamPointCommands.java   # /dream add|remove|list via Incendo Cloud                       [done]
 	teleport/
-		DreamHopSequencer.java             # N hops around target, particles/sound
-		SafeLocationFinder.java            # collision/void/lava check     [STUB - open question]
+		TeleportStrategy.java              # how a player reaches a point (picked from teleport.mode)
+		DirectTeleportStrategy.java        # one jump to the exact point                   [done, tested]
+		HopTeleportStrategy.java           # N safe random hops around the point, then exact point [done, tested]
+		TeleportSequence.java              # cancellable handle; one per player
+		TeleportOutcome.java               # ARRIVED / FAILED
+		TeleportEffects.java               # particle + sound after a successful teleport
+		SafeLocationFinder.java            # conservative safe spot near a point           [done, tested]
 	persistence/
 		LocalDatabase.java                 # sqlite connection
 		MigrationRunner.java               # showcase_points, point_visits, dream_sessions
@@ -61,8 +66,8 @@ PlayerJoinEvent
 	-> eligible: countdown messages every second, then DreamCoordinator.beginOrContinue
 			-> no active session yet: capture current location as OriginalPosition, mark session active
 			-> ShowcasePointSelector picks a point (weighted by this player's visit history)
-			-> DreamHopSequencer teleports in N hops around it, particle + sound per hop
-				 -> each hop's landing spot comes from SafeLocationFinder (not implemented yet)
+			-> TeleportStrategy (direct, or hop = N safe random spots around it) ends at the exact point
+				 -> visit + lastPoint are committed only after that final arrival
 
 DreamSchedule (every teleport.interval-seconds)
 	-> for each online player with an active session:
@@ -73,11 +78,6 @@ Protected interaction (break/place/container/interact) while session active
 	-> DreamInteractionListener cancels it, shows a random on-interrupt line
 	-> does NOT yet decide return-vs-continue - see open-questions.md#interrupt-vs-natural-end
 ```
-
-## P1: Safe Landing
-
-- Implement `SafeLocationFinder` (currently throws `UnsupportedOperationException`). Simplest viable version: scan down from a high Y at a random `(x, z)` within `hop-radius-blocks` of the target for two stacked solid blocks with air above; reject lava; cap attempts and skip the hop if nothing is found.
-- This blocks `DreamHopSequencer` from actually being usable - everything upstream of it (selection, session bookkeeping, config) already works standalone.
 
 ## P2: Decide the Interrupt Question
 
@@ -92,5 +92,5 @@ Protected interaction (break/place/container/interact) while session active
 
 ## P4: Verify
 
-- Unit tests for `DreamCoordinator` (mock repositories) and `SafeLocationFinder` once P1 lands.
+- Unit tests for `DreamCoordinator` (mock repositories) (`SafeLocationFinder` and the teleport strategies are covered).
 - Manual test on a dev server: join under an alt with low playtime, confirm countdown -> hops -> periodic re-teleport -> punishment message -> eventual return once `max-playtime-hours` is exceeded (temporarily set low for testing).

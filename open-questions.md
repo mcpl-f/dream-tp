@@ -10,12 +10,7 @@ Carried over from the original design notes, plus what came up while scaffolding
 
 ## Safe landing
 
-`SafeLocationFinder` currently throws `UnsupportedOperationException`. The original notes floated two approaches:
-
-- Raycast/column-scan down from above each hop's `(x, z)` for the first safe two-block gap - simple, cheap, good enough to ship.
-- Full pathfinding - much more work, probably unnecessary for "teleport near a point admins already placed."
-
-Plan.md's P1 assumes the column-scan approach. Revisit only if it turns out showcase areas are too vertically complex (multi-level builds, glass floors, etc.) for a straight-down scan to reliably find footing.
+`SafeLocationFinder` (issue #4) ships a conservative version: within the hop radius, nearest-to-target height first, free feet/head space, solid non-liquid support, no lava/water/fire/magma/cactus/cobweb. Still open: should water be valid, and should leaves/slabs/carpets count as support? Both are rejected for now; widen `isSafeStanding` if showcase areas need it. Full pathfinding stays out of scope.
 
 ## Interrupt vs. natural end
 

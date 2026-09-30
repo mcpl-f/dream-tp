@@ -5,6 +5,7 @@ import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
@@ -22,8 +23,11 @@ import me.fulcanelly.dreamtp.persistence.LocalDatabase;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.commands.DreamPointCommands;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
-import me.fulcanelly.dreamtp.teleport.DreamHopSequencer;
+import me.fulcanelly.dreamtp.teleport.DirectTeleportStrategy;
+import me.fulcanelly.dreamtp.teleport.HopTeleportStrategy;
 import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
+import me.fulcanelly.dreamtp.teleport.TeleportEffects;
+import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
 
 import org.bukkit.scheduler.BukkitTask;
 import org.incendo.cloud.execution.ExecutionCoordinator;
@@ -56,11 +60,9 @@ public final class DreamTpBootstrap {
 
             PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
             ShowcasePointSelector selector = new ShowcasePointSelector();
-            SafeLocationFinder safeLocationFinder = new SafeLocationFinder();
-            DreamHopSequencer hopSequencer = new DreamHopSequencer(
-                    plugin, config.teleport().hop(), config.teleport().effects(), safeLocationFinder);
-            DreamCoordinator coordinator =
-                    new DreamCoordinator(sessions, points, visits, selector, hopSequencer, config.exit());
+            TeleportStrategy teleport = teleportStrategy(config.teleport());
+            DreamCoordinator coordinator = new DreamCoordinator(
+                    sessions, points, visits, selector, teleport, config.exit(), plugin.getLogger());
             coordinator.restoreActiveSessions();
             DreamMessageService messages = new DreamMessageService(catalog);
             CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
@@ -80,6 +82,14 @@ public final class DreamTpBootstrap {
         return switch (settings.mode()) {
             case FIRST_JOIN -> new FirstJoinEligibilityStrategy();
             case PLAYTIME -> new PlaytimeEligibilityStrategy(settings.maxPlaytimeHours());
+        };
+    }
+
+    private TeleportStrategy teleportStrategy(TeleportSettings settings) {
+        TeleportEffects effects = new TeleportEffects(settings.effects());
+        return switch (settings.mode()) {
+            case DIRECT -> new DirectTeleportStrategy(effects);
+            case HOP -> new HopTeleportStrategy(plugin, settings.hop(), effects, new SafeLocationFinder());
         };
     }
 

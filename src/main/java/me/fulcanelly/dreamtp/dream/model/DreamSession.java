@@ -3,6 +3,7 @@ package me.fulcanelly.dreamtp.dream.model;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import me.fulcanelly.dreamtp.teleport.TeleportSequence;
 
 import java.util.UUID;
 
@@ -23,4 +24,19 @@ public final class DreamSession {
     @Getter
     @Setter
     private volatile Long lastPointId;
+
+    /** The one in-flight teleport for this player, if any. */
+    private TeleportSequence teleport;
+
+    /** Cancels whatever teleport is still pending; call before starting the next one. */
+    public void cancelTeleport() {
+        if (teleport != null) {
+            teleport.cancel();
+            teleport = null;
+        }
+    }
+
+    public void setTeleport(TeleportSequence teleport) {
+        this.teleport = teleport;
+    }
 }
