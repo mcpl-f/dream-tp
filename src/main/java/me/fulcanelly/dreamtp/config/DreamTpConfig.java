@@ -1,112 +1,67 @@
 package me.fulcanelly.dreamtp.config;
 
-import java.util.List;
-import java.util.Map;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
+/**
+ * Typed, validated view of config.yml. Components receive only the section they need
+ * (e.g. {@link HopSettings}); nothing outside {@link ConfigLoader} reads raw YAML.
+ */
+public record DreamTpConfig(
+        String defaultLocale,
+        EligibilitySettings eligibility,
+        PointSelectionSettings pointSelection,
+        EndSettings end,
+        ExitSettings exit,
+        TeleportSettings teleport,
+        ScheduleSettings schedule,
+        InteractionSettings interaction) {
 
-/** The single adapter from Bukkit YAML configuration to plugin settings. */
-public final class DreamTpConfig {
-
-    private static final long TICKS_PER_SECOND = 20L;
-
-    private final FileConfiguration source;
-
-    // One entry per locale (e.g. "en", "ru"), loaded from lang/<locale>.yml -
-    // mirrors tg-bridge-boundary-guard's split of settings (config.yml) from
-    // player-facing text (lang/*.yml).
-    private final Map<String, ConfigurationSection> locales;
-
-    public DreamTpConfig(FileConfiguration source, Map<String, ? extends ConfigurationSection> locales) {
-        this.source = source;
-        this.locales = Map.copyOf(locales);
+    public record EligibilitySettings(Mode mode, double maxPlaytimeHours) {
+        public enum Mode { FIRST_JOIN, PLAYTIME }
     }
 
-    public boolean enabled() {
-        return source.getBoolean("enabled", true);
+    public record PointSelectionSettings(Mode mode) {
+        public enum Mode { FINITE, CYCLIC }
     }
 
-    public String defaultLocale() {
-        return source.getString("default-locale", "en");
+    public record EndSettings(Mode mode, double maxPlaytimeHours) {
+        public enum Mode { POINTS_EXHAUSTED, PLAYTIME }
     }
 
-    public double maxPlaytimeHours() {
-        return source.getDouble("eligibility.max-playtime-hours", 2.0);
+    /** {@code returnChance} only matters for {@link Mode#RETURN_ORIGIN}. */
+    public record ExitSettings(Mode mode, double returnChance) {
+        public enum Mode { RETURN_ORIGIN, STAY }
     }
 
-    public long firstDelayTicks() {
-        return source.getLong("teleport.first-delay-seconds", 3L) * TICKS_PER_SECOND;
+    public record TeleportSettings(Mode mode, HopSettings hop, EffectsSettings effects) {
+        public enum Mode { DIRECT, HOP }
     }
 
-    public long intervalTicks() {
-        return source.getLong("teleport.interval-seconds", 30L) * TICKS_PER_SECOND;
-    }
+    public record HopSettings(int count, double radius, long delayMillis) {}
 
-    public int hops() {
-        return Math.max(1, source.getInt("teleport.hops", 3));
-    }
+    public record EffectsSettings(Particle particle, Sound sound) {}
 
-    public long hopDelayMillis() {
-        return Math.max(0L, source.getLong("teleport.hop-delay-millis", 350L));
-    }
+    public record ScheduleSettings(
+            int firstDelaySeconds, int intervalSeconds, int countdownSeconds, CountdownDisplay countdownDisplay) {
 
-    public double hopRadiusBlocks() {
-        return Math.max(0.0, source.getDouble("teleport.hop-radius-blocks", 14.0));
-    }
+        private static final long TICKS_PER_SECOND = 20L;
 
-    /** Bukkit event names (see {@code dream.listeners.DreamInteractionListener}) to intercept mid-dream. */
-    public List<String> interactionTriggers() {
-        return source.getStringList("interaction.trigger-on");
-    }
+        public enum CountdownDisplay { CHAT, TITLE }
 
-    public String hopParticle() {
-        return source.getString("effects.hop-particle", "PORTAL");
-    }
-
-    public String hopSound() {
-        return source.getString("effects.hop-sound", "ENTITY_ENDERMAN_TELEPORT");
-    }
-
-    /** Chance [0, 1] to send a player back to their real position instead of another showcase point. */
-    public double returnChance() {
-        return clamp01(source.getDouble("return.chance", 0.7));
-    }
-
-    public String message(String locale, String key) {
-        String localized = messageIn(locale, key);
-        if (localized != null) {
-            return localized;
+        public long intervalTicks() {
+            return intervalSeconds * TICKS_PER_SECOND;
         }
-
-        String fallback = messageIn(defaultLocale(), key);
-        if (fallback != null) {
-            return fallback;
-        }
-
-        String english = messageIn("en", key);
-        return english != null ? english : key;
     }
 
-    public List<String> messageList(String locale, String key) {
-        ConfigurationSection section = locales.get(locale);
-        if (section != null && section.isSet(key)) {
-            return section.getStringList(key);
-        }
-        return messageListIn(defaultLocale(), key, messageListIn("en", key, List.of()));
-    }
+    public record InteractionSettings(
+            boolean blockBreak,
+            boolean blockPlace,
+            boolean containerOpen,
+            boolean blockInteract,
+            Allow allow,
+            boolean adventureArmSwingFallback) {
 
-    private List<String> messageListIn(String locale, String key, List<String> fallback) {
-        ConfigurationSection section = locales.get(locale);
-        return section != null && section.isSet(key) ? section.getStringList(key) : fallback;
-    }
-
-    private String messageIn(String locale, String key) {
-        ConfigurationSection section = locales.get(locale);
-        return section == null ? null : section.getString(key);
-    }
-
-    private double clamp01(double value) {
-        return Math.max(0.0, Math.min(1.0, value));
+        public record Allow(boolean doors, boolean buttons, boolean levers) {}
     }
 }

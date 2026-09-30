@@ -1,7 +1,7 @@
 package me.fulcanelly.dreamtp.dream.listeners;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
@@ -18,10 +18,8 @@ import java.sql.SQLException;
 @RequiredArgsConstructor
 public final class PlayerJoinListener implements Listener {
 
-    private static final long TICKS_PER_SECOND = 20L;
-
     private final Plugin plugin;
-    private final DreamTpConfig config;
+    private final ScheduleSettings schedule;
     private final PlayerEligibilityService eligibility;
     private final DreamCoordinator dreamSessions;
     private final CountdownPresenter countdown;
@@ -29,10 +27,10 @@ public final class PlayerJoinListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        if (!config.enabled() || !eligibility.isEligible(player)) {
+        if (!eligibility.isEligible(player)) {
             return;
         }
-        countdown.start(player, config.firstDelayTicks() / TICKS_PER_SECOND, () -> startDream(player));
+        countdown.start(player, schedule.firstDelaySeconds(), () -> startDream(player));
     }
 
     private void startDream(Player player) {

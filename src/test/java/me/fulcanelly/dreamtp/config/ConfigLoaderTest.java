@@ -1,0 +1,196 @@
+package me.fulcanelly.dreamtp.config;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
+
+class ConfigLoaderTest {
+
+    private static DreamTpConfig parse(String yaml) {
+        try {
+            YamlConfiguration root = new YamlConfiguration();
+            root.loadFromString(yaml);
+            return ConfigLoader.parse(root);
+        } catch (InvalidConfigurationException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    private static String message(String yaml) {
+        return assertThrows(InvalidConfigException.class, () -> parse(yaml)).getMessage();
+    }
+
+    @Test
+    void shippedConfigYmlIsValid() throws Exception {
+        try (Reader reader = new InputStreamReader(
+                getClass().getResourceAsStream("/config.yml"), StandardCharsets.UTF_8)) {
+            YamlConfiguration root = YamlConfiguration.loadConfiguration(reader);
+
+            DreamTpConfig config = ConfigLoader.parse(root);
+
+            assertEquals("ru", config.defaultLocale());
+            assertEquals(EligibilitySettings.Mode.PLAYTIME, config.eligibility().mode());
+            assertEquals(2.0, config.eligibility().maxPlaytimeHours());
+            assertEquals(EndSettings.Mode.POINTS_EXHAUSTED, config.end().mode());
+            assertEquals(ExitSettings.Mode.RETURN_ORIGIN, config.exit().mode());
+            assertEquals(0.7, config.exit().returnChance());
+            assertEquals(TeleportSettings.Mode.HOP, config.teleport().mode());
+            assertEquals(3, config.teleport().hop().count());
+            assertEquals(14.0, config.teleport().hop().radius());
+            assertEquals(350L, config.teleport().hop().delayMillis());
+            assertEquals(Particle.PORTAL, config.teleport().effects().particle());
+            assertEquals(Sound.ENTITY_ENDERMAN_TELEPORT, config.teleport().effects().sound());
+            assertEquals(30 * 20L, config.schedule().intervalTicks());
+            assertTrue(config.interaction().blockBreak());
+            assertTrue(config.interaction().allow().doors());
+        }
+    }
+
+    @Test
+    void emptyConfigFallsBackToDefaults() {
+        DreamTpConfig config = assertDoesNotThrow(() -> parse(""));
+
+        assertEquals(3, config.teleport().hop().count());
+        assertEquals(30, config.schedule().intervalSeconds());
+    }
+
+    @Test
+    void acceptsLowercaseParticleAndKebabModes() {
+        DreamTpConfig config = parse("""
+                end:
+                  mode: playtime
+                  max-playtime-hours: 1.5
+                teleport:
+                  effects:
+                    particle: portal
+                """);
+
+        assertEquals(EndSettings.Mode.PLAYTIME, config.end().mode());
+        assertEquals(Particle.PORTAL, config.teleport().effects().particle());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "teleport.hop.count,-1,at least 1",
+            "teleport.hop.count,0,at least 1",
+            "teleport.hop.radius,-0.5,at least 0",
+            "teleport.hop.delay-millis,-1,at least 0",
+            "schedule.interval-seconds,0,at least 1",
+            "schedule.interval-seconds,-30,at least 1",
+            "schedule.first-delay-seconds,-1,at least 0",
+            "schedule.countdown-seconds,-1,at least 0",
+            "exit.return-chance,1.5,between 0 and 1",
+            "exit.return-chance,-0.1,between 0 and 1",
+    })
+    void rejectsOutOfRangeNumbers(String path, String value, String expectedProblem) {
+        String message = message(nested(path, value));
+
+        assertTrue(message.contains(path + ": must be " + expectedProblem), message);
+        assertTrue(message.contains("(got " + value.replaceAll("\\.0$", "") + ")"), message);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "eligibility,mode,max-playtime-hours",
+            "end,mode,max-playtime-hours",
+    })
+    void playtimeModeRequiresPositiveThreshold(String section, String modeKey, String thresholdKey) {
+        String message = message(section + ":\n  " + modeKey + ": playtime\n  " + thresholdKey + ": 0\n");
+
+        assertTrue(message.contains(section + "." + thresholdKey + ": must be greater than 0 (got 0.0)"), message);
+    }
+
+    @Test
+    void thresholdIsNotCheckedWhenModeDoesNotUseIt() {
+        assertDoesNotThrow(() -> parse("end:\n  mode: points-exhausted\n  max-playtime-hours: 0\n"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "eligibility.mode,sometimes,first-join, playtime",
+            "point-selection.mode,random,finite, cyclic",
+            "end.mode,never,points-exhausted, playtime",
+            "exit.mode,teleport,return-origin, stay",
+            "teleport.mode,warp,direct, hop",
+            "schedule.countdown-display,popup,chat, title",
+    })
+    void rejectsUnknownModes(String path, String value, String expectedA, String expectedB) {
+        String message = message(nested(path, value));
+
+        assertTrue(message.contains(path + ": unknown value '" + value + "'"), message);
+        assertTrue(message.contains(expectedA) && message.contains(expectedB.trim()), message);
+    }
+
+    @Test
+    void rejectsUnknownParticleAndSound() {
+        String message = message("""
+                teleport:
+                  effects:
+                    particle: SPARKLES_OF_DOOM
+                    sound: MOO
+                """);
+
+        assertTrue(message.contains("teleport.effects.particle: unknown particle 'SPARKLES_OF_DOOM'"), message);
+        assertTrue(message.contains("teleport.effects.sound: unknown sound 'MOO'"), message);
+    }
+
+    @Test
+    void rejectsWrongTypes() {
+        String message = message("""
+                teleport:
+                  hop:
+                    count: three
+                interaction:
+                  block-break: maybe
+                """);
+
+        assertTrue(message.contains("teleport.hop.count: must be a whole number (got 'three')"), message);
+        assertTrue(message.contains("interaction.block-break: must be true or false (got 'maybe')"), message);
+    }
+
+    @Test
+    void reportsEveryProblemAtOnce() {
+        String message = message("""
+                teleport:
+                  hop:
+                    count: -1
+                schedule:
+                  interval-seconds: 0
+                exit:
+                  mode: nope
+                """);
+
+        assertTrue(message.contains("teleport.hop.count"), message);
+        assertTrue(message.contains("schedule.interval-seconds"), message);
+        assertTrue(message.contains("exit.mode"), message);
+    }
+
+    /** {@code a.b.c} / {@code v} -> nested YAML, so the tests can address keys by their full path. */
+    private static String nested(String path, String value) {
+        String[] parts = path.split("\\.");
+        StringBuilder yaml = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            yaml.append("  ".repeat(i)).append(parts[i]).append(':');
+            yaml.append(i == parts.length - 1 ? " " + value : "").append('\n');
+        }
+        return yaml.toString();
+    }
+}

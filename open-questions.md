@@ -22,11 +22,11 @@ Plan.md's P1 assumes the column-scan approach. Revisit only if it turns out show
 `DreamCoordinator.endSession` (chance-based return-or-continue) and `DreamInteractionListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
 
 - Does a punished interaction end the session (same as aging out), just trigger an immediate extra hop within the same session, or only cancel + message with no teleport at all?
-- Should punishment ever use `return.chance`, or does it need its own chance/behavior?
+- Should punishment ever use `exit.return-chance`, or does it need its own chance/behavior?
 
 ## Scope of active
 
-Both the config comment (`interaction.trigger-on`) and `DreamInteractionListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Pick one before wiring P2.
+Both the config comment on the `interaction` section and `DreamInteractionListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Pick one before wiring P2.
 
 ## No points registered
 
@@ -46,4 +46,4 @@ Both the config comment (`interaction.trigger-on`) and `DreamInteractionListener
 
 ## Config shape
 
-The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-delay-seconds: 3`, `hop-delay-millis: 350`, `max-playtime-hours: 2.0`) to match every existing sibling plugin's `config.yml` convention (see e.g. tg-bridge-boundary-guard's `message-cooldown-millis`, `condition-reminder.interval-seconds`). Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.
+The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-delay-seconds: 3`, `delay-millis: 350`, `max-playtime-hours: 2`) to match every existing sibling plugin's `config.yml` convention (see e.g. tg-bridge-boundary-guard's `message-cooldown-millis`, `condition-reminder.interval-seconds`). Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.

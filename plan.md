@@ -13,8 +13,10 @@ me/fulcanelly/dreamtp/
 		DreamTpBootstrap.java              # composition root: build db/repos/services, register listeners/command/job
 		DreamTpRuntime.java                # owns shutdown cleanup: periodic task + db connection
 	config/
-		DreamTpConfig.java                 # typed adapter over config.yml + lang/*.yml
-		ConfigLoader.java                  # reads config.yml + lang/*.yml from the data folder
+		DreamTpConfig.java                 # typed, validated settings records (one per config.yml section)
+		ConfigLoader.java                  # the only raw-YAML reader; config.yml -> DreamTpConfig, lang/*.yml -> MessageCatalog
+		ConfigValidator.java               # range/consistency checks, errors name the YAML path
+		MessageCatalog.java                # player-facing text per locale
 	dream/
 		DreamCoordinator.java              # start/continue/end a dream; in-memory live sessions
 		model/

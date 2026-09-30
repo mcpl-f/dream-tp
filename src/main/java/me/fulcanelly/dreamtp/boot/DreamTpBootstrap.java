@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
@@ -38,7 +39,9 @@ public final class DreamTpBootstrap {
     private final DreamTeleportPlugin plugin;
 
     public DreamTpRuntime start() throws SQLException {
-        DreamTpConfig config = new ConfigLoader(plugin).load();
+        ConfigLoader configLoader = new ConfigLoader(plugin);
+        DreamTpConfig config = configLoader.load();
+        MessageCatalog catalog = configLoader.loadMessages(config.defaultLocale());
 
         LocalDatabase database = database();
         try {
@@ -46,19 +49,20 @@ public final class DreamTpBootstrap {
             PointVisitRepository visits = new PointVisitRepository(database.getConnection());
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
 
-            PlayerEligibilityService eligibility = new PlayerEligibilityService(config);
+            PlayerEligibilityService eligibility = new PlayerEligibilityService(config.eligibility());
             ShowcasePointSelector selector = new ShowcasePointSelector();
             SafeLocationFinder safeLocationFinder = new SafeLocationFinder();
-            DreamHopSequencer hopSequencer = new DreamHopSequencer(plugin, config, safeLocationFinder);
+            DreamHopSequencer hopSequencer = new DreamHopSequencer(
+                    plugin, config.teleport().hop(), config.teleport().effects(), safeLocationFinder);
             DreamCoordinator coordinator =
-                    new DreamCoordinator(sessions, points, visits, selector, hopSequencer, config);
+                    new DreamCoordinator(sessions, points, visits, selector, hopSequencer, config.exit());
             coordinator.restoreActiveSessions();
-            DreamMessageService messages = new DreamMessageService(config);
+            DreamMessageService messages = new DreamMessageService(catalog);
             CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
 
             registerListeners(config, eligibility, coordinator, messages, countdown);
             registerCommand(points);
-            BukkitTask periodicTask = scheduleTeleports(coordinator, eligibility, config.intervalTicks());
+            BukkitTask periodicTask = scheduleTeleports(coordinator, eligibility, config.schedule().intervalTicks());
 
             return new DreamTpRuntime(periodicTask, database);
         } catch (RuntimeException | SQLException e) {
@@ -80,9 +84,9 @@ public final class DreamTpBootstrap {
             DreamMessageService messages,
             CountdownPresenter countdown) {
         plugin.getServer().getPluginManager().registerEvents(
-                new PlayerJoinListener(plugin, config, eligibility, coordinator, countdown), plugin);
+                new PlayerJoinListener(plugin, config.schedule(), eligibility, coordinator, countdown), plugin);
         plugin.getServer().getPluginManager().registerEvents(
-                new DreamInteractionListener(config, coordinator, messages), plugin);
+                new DreamInteractionListener(config.interaction(), coordinator, messages), plugin);
     }
 
     private void registerCommand(ShowcasePointRepository points) {

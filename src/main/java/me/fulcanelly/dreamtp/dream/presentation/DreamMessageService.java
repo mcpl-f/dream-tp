@@ -1,7 +1,7 @@
 package me.fulcanelly.dreamtp.dream.presentation;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.MessageCatalog;
 
 import org.bukkit.entity.Player;
 
@@ -11,17 +11,17 @@ import java.util.Random;
 @RequiredArgsConstructor
 public final class DreamMessageService {
 
-    private final DreamTpConfig config;
+    private final MessageCatalog messages;
     private final Random random = new Random();
 
     public String countdown(Player player, long secondsRemaining) {
-        return config.message(locale(player), "countdown")
+        return messages.message(locale(player), "countdown")
                 .replace("{seconds}", Long.toString(secondsRemaining));
     }
 
     /** One of the configured "it was just a dream"-style lines, picked at random. */
     public String randomOnInterrupt(Player player) {
-        List<String> lines = config.messageList(locale(player), "on-interrupt");
+        List<String> lines = messages.messageList(locale(player), "on-interrupt");
         if (lines.isEmpty()) {
             return "";
         }
@@ -32,6 +32,6 @@ public final class DreamMessageService {
         // TODO: Player#getLocale() once on a Bukkit API version that exposes client
         // locale reliably (1.16's Player#getLocale() is deprecated/unreliable pre-1.12
         // clients); default-locale is the safe fallback until that's confirmed fine here.
-        return config.defaultLocale();
+        return messages.defaultLocale();
     }
 }

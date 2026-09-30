@@ -1,7 +1,7 @@
 package me.fulcanelly.dreamtp.dream.listeners;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.InteractionSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 
@@ -25,30 +25,30 @@ import org.bukkit.event.player.PlayerInteractEvent;
 @RequiredArgsConstructor
 public final class DreamInteractionListener implements Listener {
 
-    private final DreamTpConfig config;
+    private final InteractionSettings interaction;
     private final DreamCoordinator dreamSessions;
     private final DreamMessageService messages;
 
     @EventHandler(ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
-        guard(event.getPlayer(), "block-break", event::setCancelled);
+        guard(event.getPlayer(), interaction.blockBreak(), event::setCancelled);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
-        guard(event.getPlayer(), "block-place", event::setCancelled);
+        guard(event.getPlayer(), interaction.blockPlace(), event::setCancelled);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-            String trigger = isContainer(event) ? "container-open" : "block-interact";
-            guard(event.getPlayer(), trigger, event::setCancelled);
+            boolean enabled = isContainer(event) ? interaction.containerOpen() : interaction.blockInteract();
+            guard(event.getPlayer(), enabled, event::setCancelled);
         }
     }
 
-    private void guard(Player player, String triggerKey, java.util.function.Consumer<Boolean> cancel) {
-        if (!config.interactionTriggers().contains(triggerKey)) {
+    private void guard(Player player, boolean enabled, java.util.function.Consumer<Boolean> cancel) {
+        if (!enabled) {
             return;
         }
         if (!dreamSessions.isActive(player)) {

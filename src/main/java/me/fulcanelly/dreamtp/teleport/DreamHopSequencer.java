@@ -1,11 +1,10 @@
 package me.fulcanelly.dreamtp.teleport;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.EffectsSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 
 import org.bukkit.Location;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -21,11 +20,12 @@ public final class DreamHopSequencer {
     private static final long MILLIS_PER_TICK = 50L;
 
     private final Plugin plugin;
-    private final DreamTpConfig config;
+    private final HopSettings hop;
+    private final EffectsSettings effects;
     private final SafeLocationFinder safeLocationFinder;
 
     public void teleport(Player player, Location target) {
-        scheduleHop(player, target, config.hops());
+        scheduleHop(player, target, hop.count());
     }
 
     private void scheduleHop(Player player, Location target, int hopsRemaining) {
@@ -33,13 +33,13 @@ public final class DreamHopSequencer {
             return;
         }
 
-        safeLocationFinder.findNear(target, config.hopRadiusBlocks())
+        safeLocationFinder.findNear(target, hop.radius())
                 .ifPresent(destination -> {
                     player.teleport(destination);
                     spawnHopEffects(destination);
                 });
 
-        long delayTicks = Math.max(1L, config.hopDelayMillis() / MILLIS_PER_TICK);
+        long delayTicks = Math.max(1L, hop.delayMillis() / MILLIS_PER_TICK);
         plugin.getServer().getScheduler().runTaskLater(
                 plugin,
                 () -> scheduleHop(player, target, hopsRemaining - 1),
@@ -51,13 +51,7 @@ public final class DreamHopSequencer {
         if (world == null) {
             return;
         }
-        // TODO(open question): invalid particle/sound names in config.yml fail silently
-        // here. Boundary-guard validates its config up front (ConfigValidator) instead of
-        // at use time - worth doing the same once this settles.
-        try {
-            world.spawnParticle(Particle.valueOf(config.hopParticle()), location, 20);
-            world.playSound(location, Sound.valueOf(config.hopSound()), 1f, 1f);
-        } catch (IllegalArgumentException ignored) {
-        }
+        world.spawnParticle(effects.particle(), location, 20);
+        world.playSound(location, effects.sound(), 1f, 1f);
     }
 }

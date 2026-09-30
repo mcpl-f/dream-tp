@@ -1,7 +1,7 @@
 package me.fulcanelly.dreamtp.dream;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
@@ -44,7 +44,7 @@ public final class DreamCoordinator {
     private final PointVisitRepository visits;
     private final ShowcasePointSelector selector;
     private final DreamHopSequencer hopSequencer;
-    private final DreamTpConfig config;
+    private final ExitSettings exit;
     private final Random random = new Random();
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
@@ -112,7 +112,7 @@ public final class DreamCoordinator {
         if (session == null) {
             return;
         }
-        if (random.nextDouble() < config.returnChance()) {
+        if (exit.mode() == ExitSettings.Mode.RETURN_ORIGIN && random.nextDouble() < exit.returnChance()) {
             player.teleport(toLocation(session.getOriginal()));
         }
         sessions.end(playerId);
