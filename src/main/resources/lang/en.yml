@@ -1,0 +1,11 @@
+# Shown as a countdown before the very first dream teleport after join.
+countdown: "Something is about to happen... ({seconds}s)"
+
+# Shown after a protected interaction is cancelled during a dream session.
+# One is picked at random; keep these vague, never mention the plugin/mechanic.
+on-interrupt:
+  - "It was just a dream."
+  - "You weren't supposed to touch that."
+  - "Wrong memory."
+  - "Wake up."
+  - "Nothing happened."

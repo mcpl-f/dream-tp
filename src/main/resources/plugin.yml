@@ -1,0 +1,21 @@
+name: DreamTP
+version: ${project.version}
+description: ${project.description}
+author: fulcanelly
+api-version: 1.16
+
+main: me.fulcanelly.dreamtp.DreamTeleportPlugin
+
+softdepend:
+  - tg-bridge-boundary-guard
+
+commands:
+  dream:
+    description: Manage DreamTP showcase points
+    usage: /dream <add|remove|list> [name]
+    permission: dreamtp.command.admin
+
+permissions:
+  dreamtp.command.admin:
+    description: Allows managing showcase points
+    default: op

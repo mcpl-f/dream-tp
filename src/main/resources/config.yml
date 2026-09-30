@@ -1,0 +1,42 @@
+enabled: true
+# ^ не нужно такое условие бля
+
+# Used when player locale is unsupported or message is missing.
+default-locale: ru
+
+# Only players below this total playtime get dream-teleported at all.
+eligibility:
+  max-playtime-hours: 2.0
+
+# The dream sequence: first teleport shortly after join, then repeated on an interval.
+teleport:
+  first-delay-seconds: 3
+  interval-seconds: 30
+
+  # A single "hop" is one of several quick teleports around the chosen point,
+  # done in rapid succession to make the arrival feel dramatic rather than a
+  # single flat jump. See domain.ShowcasePoint / services.teleport.
+  hops: 3
+  hop-delay-millis: 350
+  hop-radius-blocks: 14
+
+# Which player actions get cancelled (and trigger "it was just a dream")
+# while a dream session is active. See open-questions.md - the exact scope
+# of "active" (radius-bound vs. session-bound) is not decided yet.
+interaction:
+  trigger-on:
+    - block-break
+    - block-place
+    - container-open
+    - block-interact
+
+# Player-facing text lives in lang/<locale>.yml (see countdown / on-interrupt
+# keys there), not here - same split as tg-bridge-boundary-guard's config.yml.
+effects:
+  hop-particle: PORTAL
+  hop-sound: ENTITY_ENDERMAN_TELEPORT
+
+# When a dream session ends (player aged out of eligibility, or was interrupted),
+# chance to return them to where they actually were instead of another showcase point.
+return:
+  chance: 0.7

@@ -1,0 +1,104 @@
+package me.fulcanelly.dreamtp.database;
+
+import lombok.RequiredArgsConstructor;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Applies numbered SQLite migrations and records them in {@code schema_migrations}. */
+@RequiredArgsConstructor
+public final class MigrationRunner {
+
+    private final Connection connection;
+
+    public void migrate() throws SQLException {
+        execute("""
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                  version INTEGER PRIMARY KEY,
+                  applied_at INTEGER NOT NULL
+                )
+                """);
+
+        Set<Integer> applied = loadAppliedVersions();
+        if (!applied.contains(0)) {
+            applyBaseline();
+            markApplied(0);
+        }
+    }
+
+    private void applyBaseline() throws SQLException {
+        execute("""
+                CREATE TABLE IF NOT EXISTS showcase_points (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                  name TEXT NOT NULL UNIQUE,
+
+                  world TEXT NOT NULL,
+                  x REAL NOT NULL,
+                  y REAL NOT NULL,
+                  z REAL NOT NULL,
+                  yaw REAL NOT NULL,
+                  pitch REAL NOT NULL,
+
+                  created_by_mc_name TEXT NOT NULL,
+                  created_at INTEGER NOT NULL
+                )
+                """);
+        execute("""
+                CREATE TABLE IF NOT EXISTS point_visits (
+                  player_uuid TEXT NOT NULL,
+                  point_id INTEGER NOT NULL,
+
+                  visit_count INTEGER NOT NULL DEFAULT 0,
+                  last_visit_at INTEGER NOT NULL,
+
+                  PRIMARY KEY (player_uuid, point_id),
+                  FOREIGN KEY (point_id) REFERENCES showcase_points(id)
+                )
+                """);
+        execute("""
+                CREATE TABLE IF NOT EXISTS dream_sessions (
+                  player_uuid TEXT PRIMARY KEY,
+
+                  original_world TEXT NOT NULL,
+                  original_x REAL NOT NULL,
+                  original_y REAL NOT NULL,
+                  original_z REAL NOT NULL,
+                  original_yaw REAL NOT NULL,
+                  original_pitch REAL NOT NULL,
+
+                  active INTEGER NOT NULL DEFAULT 1,
+                  started_at INTEGER NOT NULL
+                )
+                """);
+    }
+
+    private Set<Integer> loadAppliedVersions() throws SQLException {
+        var versions = new HashSet<Integer>();
+        try (var statement = connection.prepareStatement("SELECT version FROM schema_migrations");
+                var rows = statement.executeQuery()) {
+            while (rows.next()) {
+                versions.add(rows.getInt("version"));
+            }
+        }
+        return versions;
+    }
+
+    private void markApplied(int version) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)
+                """)) {
+            statement.setInt(1, version);
+            statement.setLong(2, System.currentTimeMillis());
+            statement.executeUpdate();
+        }
+    }
+
+    private void execute(String sql) throws SQLException {
+        try (var statement = connection.createStatement()) {
+            statement.executeUpdate(sql);
+        }
+    }
+}
