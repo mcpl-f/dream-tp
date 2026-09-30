@@ -3,7 +3,7 @@ package me.fulcanelly.dreamtp.dream.listeners;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 
 import org.bukkit.entity.Player;
@@ -20,7 +20,7 @@ public final class PlayerJoinListener implements Listener {
 
     private final Plugin plugin;
     private final ScheduleSettings schedule;
-    private final PlayerEligibilityService eligibility;
+    private final PlayerEligibilityStrategy eligibility;
     private final DreamCoordinator dreamSessions;
     private final CountdownPresenter countdown;
 

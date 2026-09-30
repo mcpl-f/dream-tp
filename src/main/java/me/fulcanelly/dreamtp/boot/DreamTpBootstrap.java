@@ -4,9 +4,12 @@ import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
+import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
+import me.fulcanelly.dreamtp.dream.eligibility.PlaytimeEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
@@ -51,7 +54,7 @@ public final class DreamTpBootstrap {
             PointVisitRepository visits = new PointVisitRepository(database.getConnection());
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
 
-            PlayerEligibilityService eligibility = new PlayerEligibilityService(config.eligibility());
+            PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
             ShowcasePointSelector selector = new ShowcasePointSelector();
             SafeLocationFinder safeLocationFinder = new SafeLocationFinder();
             DreamHopSequencer hopSequencer = new DreamHopSequencer(
@@ -73,6 +76,13 @@ public final class DreamTpBootstrap {
         }
     }
 
+    private PlayerEligibilityStrategy eligibilityStrategy(EligibilitySettings settings) {
+        return switch (settings.mode()) {
+            case FIRST_JOIN -> new FirstJoinEligibilityStrategy();
+            case PLAYTIME -> new PlaytimeEligibilityStrategy(settings.maxPlaytimeHours());
+        };
+    }
+
     private LocalDatabase database() throws SQLException {
         LocalDatabase database = new LocalDatabase(plugin);
         new MigrationRunner(database.getConnection()).migrate();
@@ -81,7 +91,7 @@ public final class DreamTpBootstrap {
 
     private void registerListeners(
             DreamTpConfig config,
-            PlayerEligibilityService eligibility,
+            PlayerEligibilityStrategy eligibility,
             DreamCoordinator coordinator,
             DreamMessageService messages,
             CountdownPresenter countdown) {
@@ -97,7 +107,7 @@ public final class DreamTpBootstrap {
     }
 
     private BukkitTask scheduleTeleports(
-            DreamCoordinator coordinator, PlayerEligibilityService eligibility, long periodTicks) {
+            DreamCoordinator coordinator, PlayerEligibilityStrategy eligibility, long periodTicks) {
         return plugin.getServer().getScheduler().runTaskTimer(
                 plugin, new DreamSchedule(plugin, coordinator, eligibility), periodTicks, periodTicks);
     }

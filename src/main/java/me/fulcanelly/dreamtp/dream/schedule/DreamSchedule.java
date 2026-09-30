@@ -2,7 +2,7 @@ package me.fulcanelly.dreamtp.dream.schedule;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -24,7 +24,7 @@ public final class DreamSchedule implements Runnable {
 
     private final Plugin plugin;
     private final DreamCoordinator dreamSessions;
-    private final PlayerEligibilityService eligibility;
+    private final PlayerEligibilityStrategy eligibility;
 
     @Override
     public void run() {
@@ -33,6 +33,8 @@ public final class DreamSchedule implements Runnable {
                 if (!dreamSessions.isActive(player)) {
                     continue;
                 }
+                // TODO(#1): ending a dream is not an eligibility concern; replace this with the
+                // independent end condition / selection-exhausted signal once those exist.
                 if (eligibility.isEligible(player)) {
                     dreamSessions.beginOrContinue(player);
                 } else {

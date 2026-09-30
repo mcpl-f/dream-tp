@@ -23,7 +23,9 @@ me/fulcanelly/dreamtp/
 			DreamSession.java                 # live per-player dream state
 			OriginalPosition.java             # where to send a player back to
 		eligibility/
-			PlayerEligibilityService.java     # total playtime < max-playtime-hours [done]
+			PlayerEligibilityStrategy.java    # who gets a dream (interface, picked in bootstrap)
+			FirstJoinEligibilityStrategy.java  # first ever join only                   [done, tested]
+			PlaytimeEligibilityStrategy.java   # total playtime < max-playtime-hours    [done, tested]
 		selection/
 			ShowcasePointSelector.java        # weighted random, visit penalty      [done, tested]
 		schedule/
