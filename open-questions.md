@@ -19,22 +19,22 @@ Plan.md's P1 assumes the column-scan approach. Revisit only if it turns out show
 
 ## Interrupt vs. natural end
 
-`DreamSessionService.endSession` (chance-based return-or-continue) and `DreamInteractionGuardListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
+`DreamCoordinator.endSession` (chance-based return-or-continue) and `DreamInteractionListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
 
 - Does a punished interaction end the session (same as aging out), just trigger an immediate extra hop within the same session, or only cancel + message with no teleport at all?
 - Should punishment ever use `return.chance`, or does it need its own chance/behavior?
 
 ## Scope of active
 
-Both the config comment (`interaction.trigger-on`) and `DreamInteractionGuardListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Pick one before wiring P2.
+Both the config comment (`interaction.trigger-on`) and `DreamInteractionListener` currently treat "mid-dream" as "has an active `dream_sessions` row" - i.e. the whole stretch between first teleport and eventual end, regardless of where the player currently stands. An alternative reading of the original notes is that punishment should only apply while the player is still within the current showcase point's radius (so wandering away naturally "wakes them up" without a punishment message). Pick one before wiring P2.
 
 ## No points registered
 
-`DreamSessionService.teleportToNextPoint` silently no-ops if `/dream add` has never been run. Reasonable for now (nothing to teleport to), but worth deciding whether that should also log a warning, so an admin who forgot to register any points finds out from the console instead of wondering why nothing happens.
+`DreamCoordinator.teleportToNextPoint` silently no-ops if `/dream add` has never been run. Reasonable for now (nothing to teleport to), but worth deciding whether that should also log a warning, so an admin who forgot to register any points finds out from the console instead of wondering why nothing happens.
 
 ## Late joiners
 
-`PeriodicDreamTeleportJob` only continues sessions `NewPlayerJoinListener` already started. A player online when the plugin is first installed, or across a `/reload`, never gets an initial session and so is invisible to the periodic job too. Decide whether the job should also bootstrap eligible online players it finds with no active session, or whether "only triggers on join" is fine.
+`DreamSchedule` only continues sessions `PlayerJoinListener` already started. A player online when the plugin is first installed, or across a `/reload`, never gets an initial session and so is invisible to the periodic job too. Decide whether the job should also bootstrap eligible online players it finds with no active session, or whether "only triggers on join" is fine.
 
 ## Interop with tg-bridge-boundary-guard
 

@@ -55,7 +55,7 @@ public final class DreamTpConfig {
         return Math.max(0.0, source.getDouble("teleport.hop-radius-blocks", 14.0));
     }
 
-    /** Bukkit event names (see {@code listeners.DreamInteractionGuardListener}) to intercept mid-dream. */
+    /** Bukkit event names (see {@code dream.listeners.DreamInteractionListener}) to intercept mid-dream. */
     public List<String> interactionTriggers() {
         return source.getStringList("interaction.trigger-on");
     }

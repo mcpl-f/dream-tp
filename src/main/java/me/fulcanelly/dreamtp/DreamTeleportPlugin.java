@@ -1,5 +1,8 @@
 package me.fulcanelly.dreamtp;
 
+import me.fulcanelly.dreamtp.boot.DreamTpBootstrap;
+import me.fulcanelly.dreamtp.boot.DreamTpRuntime;
+
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class DreamTeleportPlugin extends JavaPlugin {
@@ -20,7 +23,11 @@ public final class DreamTeleportPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (runtime != null) {
-            runtime.stop();
+            try {
+                runtime.stop();
+            } catch (Exception e) {
+                getLogger().warning("DreamTP failed to shut down cleanly: " + e.getMessage());
+            }
             runtime = null;
         }
     }

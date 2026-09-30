@@ -1,0 +1,102 @@
+package me.fulcanelly.dreamtp.boot;
+
+import lombok.RequiredArgsConstructor;
+import me.fulcanelly.dreamtp.DreamTeleportPlugin;
+import me.fulcanelly.dreamtp.config.ConfigLoader;
+import me.fulcanelly.dreamtp.config.DreamTpConfig;
+import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityService;
+import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
+import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
+import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
+import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
+import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
+import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
+import me.fulcanelly.dreamtp.dream.selection.ShowcasePointSelector;
+import me.fulcanelly.dreamtp.persistence.LocalDatabase;
+import me.fulcanelly.dreamtp.persistence.MigrationRunner;
+import me.fulcanelly.dreamtp.point.commands.DreamPointCommands;
+import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
+import me.fulcanelly.dreamtp.teleport.DreamHopSequencer;
+import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
+
+import org.bukkit.scheduler.BukkitTask;
+
+import java.sql.SQLException;
+
+/**
+ * Composes DreamTP's services and performs startup registrations.
+ *
+ * Kept as one flat sequence of construction + registration steps rather than a shared
+ * context/service-locator - see trust-me-bro/plan.md's "Structure Note" for why that's the
+ * right call for a plugin this size.
+ */
+@RequiredArgsConstructor
+public final class DreamTpBootstrap {
+
+    private final DreamTeleportPlugin plugin;
+
+    public DreamTpRuntime start() throws SQLException {
+        DreamTpConfig config = new ConfigLoader(plugin).load();
+
+        LocalDatabase database = database();
+        try {
+            ShowcasePointRepository points = new ShowcasePointRepository(database.getConnection());
+            PointVisitRepository visits = new PointVisitRepository(database.getConnection());
+            DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
+
+            PlayerEligibilityService eligibility = new PlayerEligibilityService(config);
+            ShowcasePointSelector selector = new ShowcasePointSelector();
+            SafeLocationFinder safeLocationFinder = new SafeLocationFinder();
+            DreamHopSequencer hopSequencer = new DreamHopSequencer(plugin, config, safeLocationFinder);
+            DreamCoordinator coordinator =
+                    new DreamCoordinator(sessions, points, visits, selector, hopSequencer, config);
+            coordinator.restoreActiveSessions();
+            DreamMessageService messages = new DreamMessageService(config);
+            CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
+
+            registerListeners(config, eligibility, coordinator, messages, countdown);
+            registerCommand(points);
+            BukkitTask periodicTask = scheduleTeleports(coordinator, eligibility, config.intervalTicks());
+
+            return new DreamTpRuntime(periodicTask, database);
+        } catch (RuntimeException | SQLException e) {
+            database.close();
+            throw e;
+        }
+    }
+
+    private LocalDatabase database() throws SQLException {
+        LocalDatabase database = new LocalDatabase(plugin);
+        new MigrationRunner(database.getConnection()).migrate();
+        return database;
+    }
+
+    private void registerListeners(
+            DreamTpConfig config,
+            PlayerEligibilityService eligibility,
+            DreamCoordinator coordinator,
+            DreamMessageService messages,
+            CountdownPresenter countdown) {
+        plugin.getServer().getPluginManager().registerEvents(
+                new PlayerJoinListener(plugin, config, eligibility, coordinator, countdown), plugin);
+        plugin.getServer().getPluginManager().registerEvents(
+                new DreamInteractionListener(config, coordinator, messages), plugin);
+    }
+
+    private void registerCommand(ShowcasePointRepository points) {
+        var command = plugin.getCommand("dream");
+        if (command != null) {
+            command.setExecutor(new DreamPointCommands(points));
+        } else {
+            plugin.getLogger().warning("Command dream is missing from plugin.yml");
+        }
+    }
+
+    private BukkitTask scheduleTeleports(
+            DreamCoordinator coordinator, PlayerEligibilityService eligibility, long periodTicks) {
+        return plugin.getServer().getScheduler().runTaskTimer(
+                plugin, new DreamSchedule(plugin, coordinator, eligibility), periodTicks, periodTicks);
+    }
+}

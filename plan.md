@@ -9,38 +9,42 @@ Reuses the lifecycle split from tg-bridge-boundary-guard (`Plugin` is thin, `Boo
 ```text
 me/fulcanelly/dreamtp/
 	DreamTeleportPlugin.java            # Bukkit entrypoint; config + lifecycle
-	DreamTpBootstrap.java               # build db/repos/services, register listeners/command/job
-	DreamTpRuntime.java                 # cancels the periodic task on shutdown
+	boot/
+		DreamTpBootstrap.java              # composition root: build db/repos/services, register listeners/command/job
+		DreamTpRuntime.java                # owns shutdown cleanup: periodic task + db connection
 	config/
 		DreamTpConfig.java                 # typed adapter over config.yml + lang/*.yml
-	domain/
-		ShowcasePoint.java                 # admin-registered location
-		OriginalPosition.java              # where to send a player back to
-	database/
-		LocalDatabase.java                 # sqlite connection
-		MigrationRunner.java               # showcase_points, point_visits, dream_sessions
-		repository/
-			ShowcasePointRepository.java      # add/remove/list points            [done]
-			PointVisitRepository.java         # per-player visit counts           [done]
-			DreamSessionRepository.java       # active session + return position  [done]
-	services/
+		ConfigLoader.java                  # reads config.yml + lang/*.yml from the data folder
+	dream/
+		DreamCoordinator.java              # start/continue/end a dream; in-memory live sessions
+		model/
+			DreamSession.java                 # live per-player dream state
+			OriginalPosition.java             # where to send a player back to
 		eligibility/
 			PlayerEligibilityService.java     # total playtime < max-playtime-hours [done]
 		selection/
 			ShowcasePointSelector.java        # weighted random, visit penalty      [done, tested]
-		teleport/
-			SafeLocationFinder.java           # collision/void/lava check     [STUB - open question]
-			DreamHopSequencer.java            # N hops around target, particles/sound
-			DreamSessionService.java          # start/continue/end a dream session
-		messages/
+		schedule/
+			DreamSchedule.java                # every interval, hop active dreamers / end aged-out ones
+		presentation/
+			CountdownPresenter.java           # once-a-second countdown, then callback
 			DreamMessageService.java          # countdown + random "it was just a dream" line
-	listeners/
-		NewPlayerJoinListener.java          # join -> countdown -> first teleport         [done]
-		DreamInteractionGuardListener.java  # cancel break/place/container/interact mid-dream
-		commands/
-			DreamPointCommand.java            # /dream add|remove|list                     [done]
-	jobs/
-		PeriodicDreamTeleportJob.java        # every interval, hop active dreamers / end aged-out ones
+		listeners/
+			PlayerJoinListener.java           # join -> countdown -> first teleport         [done]
+			DreamInteractionListener.java     # cancel break/place/container/interact mid-dream
+		repository/
+			DreamSessionRepository.java       # durable active session + return position    [done]
+			PointVisitRepository.java         # per-player visit counts                     [done]
+	point/
+		model/ShowcasePoint.java           # admin-registered location
+		repository/ShowcasePointRepository.java  # add/remove/list points                  [done]
+		commands/DreamPointCommands.java   # /dream add|remove|list                        [done]
+	teleport/
+		DreamHopSequencer.java             # N hops around target, particles/sound
+		SafeLocationFinder.java            # collision/void/lava check     [STUB - open question]
+	persistence/
+		LocalDatabase.java                 # sqlite connection
+		MigrationRunner.java               # showcase_points, point_visits, dream_sessions
 ```
 
 Everything above compiles (`mvn compile`); `ShowcasePointSelector` has passing unit tests. What's marked a stub or left with an inline `TODO(open question, ...)` is blocked on a decision in [open-questions.md](open-questions.md), not on unclear mechanics.
@@ -50,19 +54,19 @@ Everything above compiles (`mvn compile`); `ShowcasePointSelector` has passing u
 ```text
 PlayerJoinEvent
 	-> not eligible (already played >= max-playtime-hours): do nothing
-	-> eligible: countdown messages every second, then DreamSessionService.beginOrContinue
+	-> eligible: countdown messages every second, then DreamCoordinator.beginOrContinue
 			-> no active session yet: capture current location as OriginalPosition, mark session active
 			-> ShowcasePointSelector picks a point (weighted by this player's visit history)
 			-> DreamHopSequencer teleports in N hops around it, particle + sound per hop
 				 -> each hop's landing spot comes from SafeLocationFinder (not implemented yet)
 
-PeriodicDreamTeleportJob (every teleport.interval-seconds)
+DreamSchedule (every teleport.interval-seconds)
 	-> for each online player with an active session:
 			 still eligible -> beginOrContinue again (next point)
-			 aged out       -> DreamSessionService.endSession (chance-based return, see config.yml)
+			 aged out       -> DreamCoordinator.endSession (chance-based return, see config.yml)
 
 Protected interaction (break/place/container/interact) while session active
-	-> DreamInteractionGuardListener cancels it, shows a random on-interrupt line
+	-> DreamInteractionListener cancels it, shows a random on-interrupt line
 	-> does NOT yet decide return-vs-continue - see open-questions.md#interrupt-vs-natural-end
 ```
 
@@ -73,16 +77,16 @@ Protected interaction (break/place/container/interact) while session active
 
 ## P2: Decide the Interrupt Question
 
-- Resolve open-questions.md#interrupt-vs-natural-end: does a punished interaction end the session, immediately re-teleport within the same session, or just cancel-and-message? This decides whether `DreamInteractionGuardListener` calls into `DreamSessionService` at all.
+- Resolve open-questions.md#interrupt-vs-natural-end: does a punished interaction end the session, immediately re-teleport within the same session, or just cancel-and-message? This decides whether `DreamInteractionListener` calls into `DreamCoordinator` at all.
 - Resolve #scope-of-active while here - is "mid-dream" the whole session, or only while standing within some radius of the current point?
 
 ## P3: Config Validation + Polish
 
 - Validate `effects.hop-particle` / `effects.hop-sound` against the `Particle`/`Sound` enums at startup (fail fast like boundary-guard's `ConfigValidator`), instead of swallowing `IllegalArgumentException` per-hop as it does now.
-- Narrow `DreamInteractionGuardListener`'s container detection from "any `InventoryHolder` block" to an explicit list.
+- Narrow `DreamInteractionListener`'s container detection from "any `InventoryHolder` block" to an explicit list.
 - Decide open-questions.md#late-joiners (does the periodic job also bootstrap eligible players with no session yet, e.g. after a reload).
 
 ## P4: Verify
 
-- Unit tests for `DreamSessionService` (mock repositories) and `SafeLocationFinder` once P1 lands.
+- Unit tests for `DreamCoordinator` (mock repositories) and `SafeLocationFinder` once P1 lands.
 - Manual test on a dev server: join under an alt with low playtime, confirm countdown -> hops -> periodic re-teleport -> punishment message -> eventual return once `max-playtime-hours` is exceeded (temporarily set low for testing).
