@@ -38,7 +38,7 @@ Drop the jar in `plugins/`, start once, then register showcase points in-game:
 /dream list
 ```
 
-Tweak `config.yml` (timing, hop count/radius, which interactions get punished, return chance; invalid values stop the plugin at startup with the offending path) and `lang/<locale>.yml` (countdown + "it was just a dream" lines) to taste.
+Tweak `config.yml` (timing, hop count/radius, which interactions get punished, point selection, end and exit modes; invalid values stop the plugin at startup with the offending path) and `lang/<locale>.yml` (countdown + "it was just a dream" lines) to taste.
 
 ## Status
 

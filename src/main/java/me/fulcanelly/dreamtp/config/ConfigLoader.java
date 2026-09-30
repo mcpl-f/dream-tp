@@ -59,8 +59,7 @@ public final class ConfigLoader {
                         in.mode("end.mode", EndSettings.Mode.class, EndSettings.Mode.POINTS_EXHAUSTED),
                         in.decimal("end.max-playtime-hours", 2.0)),
                 new ExitSettings(
-                        in.mode("exit.mode", ExitSettings.Mode.class, ExitSettings.Mode.RETURN_ORIGIN),
-                        in.decimal("exit.return-chance", 0.7)),
+                        in.mode("exit.mode", ExitSettings.Mode.class, ExitSettings.Mode.RETURN_ORIGIN)),
                 new TeleportSettings(
                         in.mode("teleport.mode", TeleportSettings.Mode.class, TeleportSettings.Mode.HOP),
                         new HopSettings(

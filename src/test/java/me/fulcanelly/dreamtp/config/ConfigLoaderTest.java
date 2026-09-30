@@ -51,7 +51,6 @@ class ConfigLoaderTest {
             assertEquals(2.0, config.eligibility().maxPlaytimeHours());
             assertEquals(EndSettings.Mode.POINTS_EXHAUSTED, config.end().mode());
             assertEquals(ExitSettings.Mode.RETURN_ORIGIN, config.exit().mode());
-            assertEquals(0.7, config.exit().returnChance());
             assertEquals(TeleportSettings.Mode.HOP, config.teleport().mode());
             assertEquals(3, config.teleport().hop().count());
             assertEquals(14.0, config.teleport().hop().radius());
@@ -97,8 +96,6 @@ class ConfigLoaderTest {
             "schedule.interval-seconds,-30,at least 1",
             "schedule.first-delay-seconds,-1,at least 0",
             "schedule.countdown-seconds,-1,at least 0",
-            "exit.return-chance,1.5,between 0 and 1",
-            "exit.return-chance,-0.1,between 0 and 1",
     })
     void rejectsOutOfRangeNumbers(String path, String value, String expectedProblem) {
         String message = message(nested(path, value));

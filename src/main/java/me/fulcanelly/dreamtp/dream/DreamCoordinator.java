@@ -1,36 +1,41 @@
 package me.fulcanelly.dreamtp.dream;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
-import me.fulcanelly.dreamtp.dream.selection.ShowcasePointSelector;
+import me.fulcanelly.dreamtp.dream.selection.PointSelectionContext;
+import me.fulcanelly.dreamtp.dream.selection.PointSelectionResult;
+import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
 import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.teleport.TeleportOutcome;
 import me.fulcanelly.dreamtp.teleport.TeleportSequence;
 import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
  * Entry point for everything Dream-related that listeners and jobs need: starting a player's
- * dream, hopping them to the next showcase point, and ending it (with a chance of sending them
- * back to where they actually were).
+ * dream, moving them to the next showcase point, and ending it.
+ *
+ * Each "next point" request runs the same flow: an independent end condition (e.g. playtime)
+ * ends the dream; otherwise the selection strategy picks a point, and {@code EXHAUSTED} from it
+ * is itself the natural completion. Ending runs the configured exit strategy.
  *
  * Live sessions are kept in memory, so {@link #isActive} is safe on hot paths; the repository
  * is only written for durability and read once by {@link #restoreActiveSessions()}.
@@ -45,11 +50,12 @@ public final class DreamCoordinator {
     private final DreamSessionRepository sessions;
     private final ShowcasePointRepository points;
     private final PointVisitRepository visits;
-    private final ShowcasePointSelector selector;
+    private final PointSelectionStrategy selection;
+    private final List<DreamEndCondition> endConditions;
+    private final DreamExitStrategy exit;
     private final TeleportStrategy teleport;
-    private final ExitSettings exit;
+    private final Server server;
     private final Logger logger;
-    private final Random random = new Random();
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
 
@@ -64,7 +70,7 @@ public final class DreamCoordinator {
         return activeSessions.containsKey(player.getUniqueId());
     }
 
-    /** Starts a session (capturing return position) if one isn't already active, then hops. */
+    /** Starts a session (capturing return position) if one isn't already active, then moves to the next point. */
     public void beginOrContinue(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
@@ -74,28 +80,25 @@ public final class DreamCoordinator {
             session = new DreamSession(playerId, original);
             activeSessions.put(playerId, session);
         }
-        teleportToNextPoint(player, session);
+        nextPoint(player, session);
     }
 
-    private void teleportToNextPoint(Player player, DreamSession session) throws SQLException {
-        List<ShowcasePoint> allPoints = points.findAll();
-        if (allPoints.isEmpty()) {
-            // TODO(open question, see open-questions.md#no-points-registered): decide
-            // whether to end the session quietly here or just skip this tick and retry
-            // on the next scheduled hop/interval.
+    private void nextPoint(Player player, DreamSession session) throws SQLException {
+        DreamContext context = new DreamContext(player, session);
+        if (endConditions.stream().anyMatch(condition -> condition.shouldEnd(context))) {
+            endSession(player);
             return;
         }
 
-        UUID playerId = player.getUniqueId();
-        Map<Long, Integer> visitCounts = visits.visitCountsFor(playerId);
-
-        Optional<ShowcasePoint> chosen = selector.select(allPoints, visitCounts, session.getLastPointId());
-        if (chosen.isEmpty()) {
+        PointSelectionResult result = selection.select(new PointSelectionContext(
+                points.findAll(), visits.visitCountsFor(player.getUniqueId()).keySet(), session.getLastPointId()));
+        if (result.isExhausted()) {
+            endSession(player);
             return;
         }
 
-        ShowcasePoint point = chosen.get();
-        World world = Bukkit.getWorld(point.getWorld());
+        ShowcasePoint point = result.point();
+        World world = server.getWorld(point.getWorld());
         if (world == null) {
             logger.warning("DreamTP point \"" + point.getKey() + "\" is in unloaded/missing world "
                     + point.getWorld() + "; skipping it");
@@ -124,17 +127,7 @@ public final class DreamCoordinator {
         }
     }
 
-    /**
-     * Ends the dream: with {@code return.chance} probability, teleports the player back to
-     * where they actually were; otherwise leaves them at the last showcase point.
-     *
-     * TODO(open question, see open-questions.md#interrupt-vs-natural-end): called the same
-     * way whether the session ended because the player aged out of eligibility or because
-     * an interaction was punished - the caveman doc's punishment flow ("teleport back OR
-     * another showcase point") reads as a per-incident choice, not a session-ending one.
-     * If that's right, the interaction guard should call a different, session-preserving
-     * path instead of this method.
-     */
+    /** Ends the dream: cancels any pending teleport, runs the exit strategy, and persists the end. */
     public void endSession(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.remove(playerId);
@@ -142,9 +135,7 @@ public final class DreamCoordinator {
             return;
         }
         session.cancelTeleport();
-        if (exit.mode() == ExitSettings.Mode.RETURN_ORIGIN && random.nextDouble() < exit.returnChance()) {
-            player.teleport(toLocation(session.getOriginal()));
-        }
+        exit.finish(new DreamContext(player, session));
         sessions.end(playerId);
     }
 
@@ -160,11 +151,5 @@ public final class DreamCoordinator {
 
     private Location toLocation(ShowcasePoint point, World world) {
         return new Location(world, point.getX(), point.getY(), point.getZ(), point.getYaw(), point.getPitch());
-    }
-
-    private Location toLocation(OriginalPosition position) {
-        World world = Bukkit.getWorld(position.getWorld());
-        return new Location(
-                world, position.getX(), position.getY(), position.getZ(), position.getYaw(), position.getPitch());
     }
 }

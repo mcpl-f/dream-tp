@@ -18,18 +18,28 @@ me/fulcanelly/dreamtp/
 		ConfigValidator.java               # range/consistency checks, errors name the YAML path
 		MessageCatalog.java                # player-facing text per locale
 	dream/
-		DreamCoordinator.java              # start/continue/end a dream; in-memory live sessions
+		DreamCoordinator.java              # next-point flow: end condition -> selection -> teleport, or exit; in-memory live sessions
 		model/
 			DreamSession.java                 # live per-player dream state
+			DreamContext.java                 # player + session, given to end conditions / exit strategies
 			OriginalPosition.java             # where to send a player back to
 		eligibility/
 			PlayerEligibilityStrategy.java    # who gets a dream (interface, picked in bootstrap)
 			FirstJoinEligibilityStrategy.java  # first ever join only                   [done, tested]
 			PlaytimeEligibilityStrategy.java   # total playtime < max-playtime-hours    [done, tested]
 		selection/
-			ShowcasePointSelector.java        # weighted random, visit penalty      [done, tested]
+			PointSelectionStrategy.java       # picks next point or EXHAUSTED (from point-selection.mode)
+			FiniteRandomPointSelectionStrategy.java  # random unseen only, then EXHAUSTED   [done, tested]
+			CyclicRandomPointSelectionStrategy.java  # random forever, no immediate repeat  [done, tested]
+		end/
+			DreamEndCondition.java            # reasons to end independent of selection
+			PlaytimeEndCondition.java         # end.mode: playtime                          [done, tested]
+		exit/
+			DreamExitStrategy.java            # where the player goes when the dream ends
+			ReturnToOriginExitStrategy.java   # exit.mode: return-origin                    [done, tested]
+			StayAtLastPointExitStrategy.java  # exit.mode: stay                             [done, tested]
 		schedule/
-			DreamSchedule.java                # every interval, hop active dreamers / end aged-out ones
+			DreamSchedule.java                # every interval, request the next point for each active dreamer
 		presentation/
 			CountdownPresenter.java           # once-a-second countdown, then callback
 			DreamMessageService.java          # countdown + random "it was just a dream" line
@@ -56,7 +66,7 @@ me/fulcanelly/dreamtp/
 		MigrationRunner.java               # showcase_points, point_visits, dream_sessions
 ```
 
-Everything above compiles (`mvn compile`); `ShowcasePointSelector` has passing unit tests. What's marked a stub or left with an inline `TODO(open question, ...)` is blocked on a decision in [open-questions.md](open-questions.md), not on unclear mechanics.
+Everything above compiles (`mvn compile`); selection, end conditions, exit strategies and the coordinator flow have passing unit tests. What's marked a stub or left with an inline `TODO(open question, ...)` is blocked on a decision in [open-questions.md](open-questions.md), not on unclear mechanics.
 
 ## Example Teleport Flow
 
@@ -65,14 +75,14 @@ PlayerJoinEvent
 	-> not eligible (already played >= max-playtime-hours): do nothing
 	-> eligible: countdown messages every second, then DreamCoordinator.beginOrContinue
 			-> no active session yet: capture current location as OriginalPosition, mark session active
-			-> ShowcasePointSelector picks a point (weighted by this player's visit history)
+			-> an end condition (playtime, if configured) matched -> exit strategy; else PointSelectionStrategy picks a point
+			   (EXHAUSTED -> exit strategy: the natural finite completion)
 			-> TeleportStrategy (direct, or hop = N safe random spots around it) ends at the exact point
 				 -> visit + lastPoint are committed only after that final arrival
 
 DreamSchedule (every teleport.interval-seconds)
 	-> for each online player with an active session:
-			 still eligible -> beginOrContinue again (next point)
-			 aged out       -> DreamCoordinator.endSession (chance-based return, see config.yml)
+			 beginOrContinue again (same next-point flow; it may end the dream)
 
 Protected interaction (break/place/container/interact) while session active
 	-> DreamInteractionListener cancels it, shows a random on-interrupt line

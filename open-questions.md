@@ -14,10 +14,10 @@ Carried over from the original design notes, plus what came up while scaffolding
 
 ## Interrupt vs. natural end
 
-`DreamCoordinator.endSession` (chance-based return-or-continue) and `DreamInteractionListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
+`DreamCoordinator.endSession` (runs the configured exit strategy) and `DreamInteractionListener` (cancel-and-message on a protected interaction) were written as two separate, currently-unconnected paths. The original notes describe punishment as its own thing ("cancel event, then immediately teleport back OR another showcase point, no countdown") - which sounds like a per-incident action, not necessarily the same as ending the whole session via `endSession`. Needs a decision:
 
 - Does a punished interaction end the session (same as aging out), just trigger an immediate extra hop within the same session, or only cancel + message with no teleport at all?
-- Should punishment ever use `exit.return-chance`, or does it need its own chance/behavior?
+- Should punishment use the exit strategy at all, or does it need its own behavior?
 
 ## Scope of active
 
@@ -25,7 +25,7 @@ Both the config comment on the `interaction` section and `DreamInteractionListen
 
 ## No points registered
 
-`DreamCoordinator.teleportToNextPoint` silently no-ops if `/dream add` has never been run. Reasonable for now (nothing to teleport to), but worth deciding whether that should also log a warning, so an admin who forgot to register any points finds out from the console instead of wondering why nothing happens.
+With no points registered, finite selection is immediately `EXHAUSTED`, so a joining player's dream starts and ends at once (the exit strategy runs) without teleporting anywhere. Worth deciding whether that should also log a warning, so an admin who forgot to register any points finds out from the console instead of wondering why nothing happens.
 
 ## Late joiners
 

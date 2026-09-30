@@ -18,8 +18,6 @@ end:
 # Where the player ends up when the dream finishes: back where they were, or at the last point.
 exit:
   mode: return-origin # return-origin | stay
-  # Chance (0..1) that return-origin actually sends them back.
-  return-chance: 0.7
 
 teleport:
   mode: hop # direct | hop

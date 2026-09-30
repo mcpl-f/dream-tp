@@ -5,12 +5,20 @@ import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlaytimeEligibilityStrategy;
+import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.end.PlaytimeEndCondition;
+import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.exit.ReturnToOriginExitStrategy;
+import me.fulcanelly.dreamtp.dream.exit.StayAtLastPointExitStrategy;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
@@ -18,7 +26,9 @@ import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
-import me.fulcanelly.dreamtp.dream.selection.ShowcasePointSelector;
+import me.fulcanelly.dreamtp.dream.selection.CyclicRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
 import me.fulcanelly.dreamtp.persistence.LocalDatabase;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.commands.DreamPointCommands;
@@ -34,6 +44,7 @@ import org.incendo.cloud.execution.ExecutionCoordinator;
 import org.incendo.cloud.paper.LegacyPaperCommandManager;
 
 import java.sql.SQLException;
+import java.util.List;
 
 /**
  * Composes DreamTP's services and performs startup registrations.
@@ -59,17 +70,23 @@ public final class DreamTpBootstrap {
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
 
             PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
-            ShowcasePointSelector selector = new ShowcasePointSelector();
-            TeleportStrategy teleport = teleportStrategy(config.teleport());
             DreamCoordinator coordinator = new DreamCoordinator(
-                    sessions, points, visits, selector, teleport, config.exit(), plugin.getLogger());
+                    sessions,
+                    points,
+                    visits,
+                    selectionStrategy(config.pointSelection()),
+                    endConditions(config.end()),
+                    exitStrategy(config.exit()),
+                    teleportStrategy(config.teleport()),
+                    plugin.getServer(),
+                    plugin.getLogger());
             coordinator.restoreActiveSessions();
             DreamMessageService messages = new DreamMessageService(catalog);
             CountdownPresenter countdown = new CountdownPresenter(plugin, messages);
 
             registerListeners(config, eligibility, coordinator, messages, countdown);
             registerCommands(points);
-            BukkitTask periodicTask = scheduleTeleports(coordinator, eligibility, config.schedule().intervalTicks());
+            BukkitTask periodicTask = scheduleTeleports(coordinator, config.schedule().intervalTicks());
 
             return new DreamTpRuntime(periodicTask, database);
         } catch (RuntimeException | SQLException e) {
@@ -82,6 +99,28 @@ public final class DreamTpBootstrap {
         return switch (settings.mode()) {
             case FIRST_JOIN -> new FirstJoinEligibilityStrategy();
             case PLAYTIME -> new PlaytimeEligibilityStrategy(settings.maxPlaytimeHours());
+        };
+    }
+
+    private PointSelectionStrategy selectionStrategy(PointSelectionSettings settings) {
+        return switch (settings.mode()) {
+            case FINITE -> new FiniteRandomPointSelectionStrategy();
+            case CYCLIC -> new CyclicRandomPointSelectionStrategy();
+        };
+    }
+
+    // Running out of points needs no condition: finite selection reports EXHAUSTED itself.
+    private List<DreamEndCondition> endConditions(EndSettings settings) {
+        return switch (settings.mode()) {
+            case POINTS_EXHAUSTED -> List.of();
+            case PLAYTIME -> List.of(new PlaytimeEndCondition(settings.maxPlaytimeHours()));
+        };
+    }
+
+    private DreamExitStrategy exitStrategy(ExitSettings settings) {
+        return switch (settings.mode()) {
+            case RETURN_ORIGIN -> new ReturnToOriginExitStrategy(plugin.getServer());
+            case STAY -> new StayAtLastPointExitStrategy();
         };
     }
 
@@ -117,8 +156,8 @@ public final class DreamTpBootstrap {
     }
 
     private BukkitTask scheduleTeleports(
-            DreamCoordinator coordinator, PlayerEligibilityStrategy eligibility, long periodTicks) {
+            DreamCoordinator coordinator, long periodTicks) {
         return plugin.getServer().getScheduler().runTaskTimer(
-                plugin, new DreamSchedule(plugin, coordinator, eligibility), periodTicks, periodTicks);
+                plugin, new DreamSchedule(plugin, coordinator), periodTicks, periodTicks);
     }
 }

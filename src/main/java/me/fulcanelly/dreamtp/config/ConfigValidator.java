@@ -2,7 +2,6 @@ package me.fulcanelly.dreamtp.config;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 
@@ -23,11 +22,6 @@ public final class ConfigValidator {
         EndSettings end = config.end();
         if (end.mode() == EndSettings.Mode.PLAYTIME) {
             positive(problems, "end.max-playtime-hours", end.maxPlaytimeHours());
-        }
-
-        ExitSettings exit = config.exit();
-        if (!(exit.returnChance() >= 0.0 && exit.returnChance() <= 1.0)) {
-            problems.add("exit.return-chance: must be between 0 and 1 (got " + exit.returnChance() + ")");
         }
 
         HopSettings hop = config.teleport().hop();

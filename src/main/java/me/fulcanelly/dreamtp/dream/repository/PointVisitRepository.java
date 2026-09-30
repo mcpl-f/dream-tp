@@ -9,8 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Per-player visit counts, used by {@code ShowcasePointSelector}
- * to de-prioritize repeats.
+ * Per-player visit history: which points a player has already arrived at, and how often.
  * */
 @RequiredArgsConstructor
 public final class PointVisitRepository {

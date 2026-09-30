@@ -29,8 +29,7 @@ public record DreamTpConfig(
         public enum Mode { POINTS_EXHAUSTED, PLAYTIME }
     }
 
-    /** {@code returnChance} only matters for {@link Mode#RETURN_ORIGIN}. */
-    public record ExitSettings(Mode mode, double returnChance) {
+    public record ExitSettings(Mode mode) {
         public enum Mode { RETURN_ORIGIN, STAY }
     }
 
