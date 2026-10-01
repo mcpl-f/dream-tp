@@ -3,9 +3,6 @@ package me.fulcanelly.dreamtp.teleport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.Random;
@@ -14,8 +11,9 @@ import java.util.function.Function;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.junit.jupiter.api.Test;
+
+import me.fulcanelly.dreamtp.support.TerrainWorld;
 
 class SafeLocationFinderTest {
 
@@ -23,16 +21,8 @@ class SafeLocationFinderTest {
 
     private final SafeLocationFinder finder = new SafeLocationFinder(new Random(42));
 
-    /** A world whose material at (x, y, z) comes from {@code terrain}. */
     private static World world(Function<Integer, Material> materialAtY) {
-        World world = mock(World.class);
-        when(world.getMaxHeight()).thenReturn(256);
-        when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(invocation -> {
-                    Block block = mock(Block.class);
-                    when(block.getType()).thenReturn(materialAtY.apply(invocation.getArgument(1)));
-                    return block;
-                });
-        return world;
+        return TerrainWorld.of((x, y, z) -> materialAtY.apply(y));
     }
 
     /** Stone up to and including y=63, air above. */

@@ -6,13 +6,12 @@ import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Durable record of who is mid-dream and where to send them back when it ends.
- * Live lookups go through {@code DreamCoordinator}'s in-memory state, not this class.
+ * Live lookups go through {@code DreamCoordinator}'s in-memory state; this is read when a player (re)joins.
  * */
 @RequiredArgsConstructor
 public final class DreamSessionRepository {
@@ -38,24 +37,28 @@ public final class DreamSessionRepository {
         }
     }
 
-    /** Sessions still marked active, used once at startup to rebuild the in-memory state. */
-    public synchronized List<DreamSession> findAllActive() throws SQLException {
-        var result = new ArrayList<DreamSession>();
-        try (var statement = connection.prepareStatement("SELECT * FROM dream_sessions WHERE active = 1");
-                var rows = statement.executeQuery()) {
-            while (rows.next()) {
-                result.add(new DreamSession(
-                        UUID.fromString(rows.getString("player_uuid")),
+    /** The player's durable active dream, if any (already marked committed). */
+    public synchronized Optional<DreamSession> findActive(UUID playerId) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT * FROM dream_sessions WHERE player_uuid = ? AND active = 1")) {
+            statement.setString(1, playerId.toString());
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                DreamSession session = new DreamSession(
+                        playerId,
                         new OriginalPosition(
                                 rows.getString("original_world"),
                                 rows.getDouble("original_x"),
                                 rows.getDouble("original_y"),
                                 rows.getDouble("original_z"),
                                 rows.getFloat("original_yaw"),
-                                rows.getFloat("original_pitch"))));
+                                rows.getFloat("original_pitch")));
+                session.markCommitted();
+                return Optional.of(session);
             }
         }
-        return result;
     }
 
     public synchronized void end(UUID playerId) throws SQLException {

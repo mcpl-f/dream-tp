@@ -41,8 +41,10 @@ import java.util.logging.Logger;
  * Timers and countdowns are {@link DreamSchedule}'s: every successful arrival starts a fresh interval,
  * and any new transition (timer due, or an interaction via {@link #interrupt}) cancels the old one first.
  *
- * Live sessions are kept in memory, so {@link #isActive} is safe on hot paths; the repository
- * is only written for durability and read once by {@link #restoreActiveSessions()}.
+ * Live sessions are kept in memory, so {@link #isActive} is safe on hot paths; the repository is
+ * only written for durability and read when a player (re)joins. A dream becomes durable only once its
+ * first teleport arrived; quitting drops the live state (timers, hops) but keeps the durable dream and
+ * visits, and rejoining rebuilds fresh live state from them - never an old partial countdown or hop.
  *
  * Callers (join listener, periodic job) are expected to catch {@link SQLException} the same
  * way existing commands in tg-bridge-boundary-guard / trust-me-bro do at the Bukkit-event
@@ -64,28 +66,43 @@ public final class DreamCoordinator {
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
 
-    /** Rebuilds in-memory state from sessions persisted as active before a restart. */
-    public void restoreActiveSessions() throws SQLException {
-        for (DreamSession session : sessions.findAllActive()) {
-            activeSessions.put(session.getPlayerId(), session);
-        }
-    }
-
     public boolean isActive(Player player) {
         return activeSessions.containsKey(player.getUniqueId());
     }
 
-    /** Starts a session (capturing return position) if one isn't already active, then moves to the next point. */
+    /** Whether this player left a dream unfinished (durable), e.g. by quitting - it should resume on rejoin. */
+    public boolean hasSavedDream(Player player) throws SQLException {
+        return activeSessions.containsKey(player.getUniqueId()) || sessions.findActive(player.getUniqueId()).isPresent();
+    }
+
+    /**
+     * Resumes the player's saved dream or starts a new one (capturing the return position), then moves
+     * to the next point. A new dream is not persisted until that first teleport arrives.
+     */
     public void beginOrContinue(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
         if (session == null) {
-            OriginalPosition original = capture(player.getLocation());
-            sessions.start(playerId, original);
-            session = new DreamSession(playerId, original);
+            session = sessions.findActive(playerId)
+                    .orElseGet(() -> new DreamSession(playerId, capture(player.getLocation())));
             activeSessions.put(playerId, session);
         }
         nextPoint(player, session);
+    }
+
+    /** The player left: drop live state (timers, pending hops); the durable dream and visits stay. */
+    public void onQuit(Player player) {
+        schedule.cancel(player);
+        DreamSession session = activeSessions.remove(player.getUniqueId());
+        if (session != null) {
+            session.cancelTeleport();
+        }
+    }
+
+    /** Plugin disabling: cancel every pending hop and forget live state; durable dreams stay. */
+    public void shutdown() {
+        activeSessions.values().forEach(DreamSession::cancelTeleport);
+        activeSessions.clear();
     }
 
     /**
@@ -130,6 +147,7 @@ public final class DreamCoordinator {
         if (world == null) {
             logger.warning("DreamTP point \"" + point.getKey() + "\" is in unloaded/missing world "
                     + point.getWorld() + "; skipping it");
+            transitionFailed(player, session);
             return;
         }
 
@@ -142,24 +160,49 @@ public final class DreamCoordinator {
         }
     }
 
-    // Progress is committed only once the player actually reached the point.
+    // Progress (the durable dream, the visit, the last point) is committed only once the player
+    // actually reached the point; a failure leaves the previous stable state untouched.
     private void onTeleportFinished(
             Player player, DreamSession session, ShowcasePoint point, TeleportOutcome outcome) {
-        if (outcome == TeleportOutcome.ARRIVED) {
-            try {
-                session.setLastPointId(point.getId());
-                visits.recordVisit(session.getPlayerId(), point.getId());
-            } catch (SQLException e) {
-                logger.warning("DreamTP failed to record visit of \"" + point.getKey() + "\": " + e.getMessage());
-            }
+        if (activeSessions.get(session.getPlayerId()) != session) {
+            return;     // the dream ended or the player left while this was in flight
         }
-        // Arrived: fresh interval. Failed but still here: try again after one. Offline: nothing to schedule.
-        if (player.isOnline() && activeSessions.get(session.getPlayerId()) == session) {
+        if (outcome != TeleportOutcome.ARRIVED) {
+            transitionFailed(player, session);
+            return;
+        }
+
+        try {
+            if (!session.isCommitted()) {
+                sessions.start(session.getPlayerId(), session.getOriginal());
+                session.markCommitted();
+            }
+            visits.recordVisit(session.getPlayerId(), point.getId());
+            session.setLastPointId(point.getId());
+        } catch (SQLException e) {
+            logger.warning("DreamTP failed to save progress for " + player.getName() + ": " + e.getMessage());
+        }
+        if (player.isOnline()) {
             schedule.reset(player, () -> nextPointLogged(player));
         }
     }
 
-    /** Ends the dream: cancels any pending teleport, runs the exit strategy, and persists the end. */
+    // A transition that did not end in an arrival. A brand-new dream is dropped (nothing was persisted,
+    // so nothing can get stuck); an established one keeps its progress and retries after a fresh interval.
+    private void transitionFailed(Player player, DreamSession session) {
+        if (!session.isCommitted()) {
+            activeSessions.remove(session.getPlayerId(), session);
+            session.cancelTeleport();
+            schedule.cancel(player);
+        } else if (player.isOnline()) {
+            schedule.reset(player, () -> nextPointLogged(player));
+        }
+    }
+
+    /**
+     * Ends the dream: cancels any pending teleport, and (if the player ever arrived anywhere) runs the
+     * exit strategy and persists the end. A dream that never arrived has nothing to exit from or persist.
+     */
     public void endSession(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.remove(playerId);
@@ -168,8 +211,10 @@ public final class DreamCoordinator {
         }
         schedule.cancel(player);
         session.cancelTeleport();
-        exit.finish(new DreamContext(player, session));
-        sessions.end(playerId);
+        if (session.isCommitted()) {
+            exit.finish(new DreamContext(player, session));
+            sessions.end(playerId);
+        }
     }
 
     private OriginalPosition capture(Location location) {

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
+import me.fulcanelly.dreamtp.dream.model.DreamSession;
+import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
@@ -67,6 +70,14 @@ class DreamCoordinatorTest {
         when(teleport.teleport(any(), any(), any())).thenReturn(new TeleportSequence());
     }
 
+    /** The player left an unfinished dream behind (durable), so beginOrContinue resumes it. */
+    private DreamSession saveDream() throws SQLException {
+        DreamSession saved = new DreamSession(player.getUniqueId(), new OriginalPosition("world", 1, 65, 2, 0f, 0f));
+        saved.markCommitted();
+        when(sessions.findActive(player.getUniqueId())).thenReturn(Optional.of(saved));
+        return saved;
+    }
+
     private DreamCoordinator coordinator(PointSelectionStrategy strategy, DreamEndCondition... conditions) {
         return new DreamCoordinator(
                 sessions, points, visits, strategy, List.of(conditions), exit, teleport, schedule, server,
@@ -87,6 +98,7 @@ class DreamCoordinatorTest {
 
     @Test
     void matchedEndConditionExitsWithoutConsultingSelectionOrTeleporting() throws SQLException {
+        saveDream();
         DreamCoordinator coordinator = coordinator(selection, context -> true);
 
         coordinator.beginOrContinue(player);
@@ -110,6 +122,7 @@ class DreamCoordinatorTest {
 
     @Test
     void exhaustedSelectionEndsTheDreamCleanly() throws SQLException {
+        saveDream();
         when(selection.select(any())).thenReturn(PointSelectionResult.exhausted());
         DreamCoordinator coordinator = coordinator(selection);
 
@@ -122,6 +135,19 @@ class DreamCoordinatorTest {
     }
 
     @Test
+    void aDreamThatNeverArrivedAnywhereEndsWithoutExitOrPersistence() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.exhausted());
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        verify(exit, never()).finish(any());
+        verify(sessions, never()).start(any(), any());
+        verify(sessions, never()).end(any());
+        assertFalse(coordinator.isActive(player));
+    }
+
+    @Test
     void zeroRegisteredPointsEndsTheDreamWithoutTeleportingOrCrashing() throws SQLException {
         when(points.findAll()).thenReturn(List.of());
         DreamCoordinator coordinator = coordinator(new FiniteRandomPointSelectionStrategy(new Random(1)));
@@ -129,7 +155,8 @@ class DreamCoordinatorTest {
         coordinator.beginOrContinue(player);
 
         verify(teleport, never()).teleport(any(), any(), any());
-        verify(exit).finish(any(DreamContext.class));
+        verify(exit, never()).finish(any());
+        verify(sessions, never()).start(any(), any());
         assertFalse(coordinator.isActive(player));
     }
 
@@ -207,7 +234,8 @@ class DreamCoordinatorTest {
     }
 
     @Test
-    void failedTeleportOfAnOnlinePlayerRetriesAfterAFreshInterval() throws SQLException {
+    void failedTeleportOfAnEstablishedDreamRetriesAfterAFreshInterval() throws SQLException {
+        saveDream();
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
         when(player.isOnline()).thenReturn(true);
         when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
@@ -287,5 +315,145 @@ class DreamCoordinatorTest {
 
         verify(schedule, org.mockito.Mockito.atLeastOnce()).cancel(player);
         verify(schedule, never()).reset(any(), any());
+    }
+
+    private void teleportAnswers(TeleportOutcome outcome) {
+        when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<TeleportOutcome> onFinished = invocation.getArgument(2);
+            onFinished.accept(outcome);
+            return new TeleportSequence();
+        });
+    }
+
+    @Test
+    void freshDreamBecomesDurableOnlyWhenTheFirstTeleportArrives() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        when(player.isOnline()).thenReturn(true);
+        when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
+            verify(sessions, never()).start(any(), any());   // still in flight: nothing durable yet
+            Consumer<TeleportOutcome> onFinished = invocation.getArgument(2);
+            onFinished.accept(TeleportOutcome.ARRIVED);
+            return new TeleportSequence();
+        });
+
+        coordinator(selection).beginOrContinue(player);
+
+        verify(sessions).start(eq(player.getUniqueId()), any());
+    }
+
+    @Test
+    void failedFirstTeleportDropsTheFreshDreamWithoutPersistingOrRetrying() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        when(player.isOnline()).thenReturn(true);
+        teleportAnswers(TeleportOutcome.FAILED);
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        assertFalse(coordinator.isActive(player));
+        verify(sessions, never()).start(any(), any());
+        verify(visits, never()).recordVisit(any(), anyLong());
+        verify(schedule, never()).reset(any(), any());
+    }
+
+    @Test
+    void pointInAMissingWorldDropsAFreshDreamInsteadOfLeavingItStuck() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        when(server.getWorld("world")).thenReturn(null);
+        when(player.getLocation()).thenReturn(new Location(world, 0, 64, 0));
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        assertFalse(coordinator.isActive(player));
+        verify(teleport, never()).teleport(any(), any(), any());
+    }
+
+    @Test
+    void pointInAMissingWorldRetriesLaterForAnEstablishedDream() throws SQLException {
+        saveDream();
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        when(server.getWorld("world")).thenReturn(null);
+        when(player.isOnline()).thenReturn(true);
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        assertTrue(coordinator.isActive(player));
+        verify(schedule).reset(eq(player), any(Runnable.class));
+    }
+
+    @Test
+    void rejoiningResumesTheSavedDreamKeepingItsOriginalPosition() throws SQLException {
+        saveDream();
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        DreamCoordinator coordinator = coordinator(selection);
+
+        assertTrue(coordinator.hasSavedDream(player));
+        coordinator.beginOrContinue(player);
+
+        assertTrue(coordinator.isActive(player));
+        verify(teleport).teleport(eq(player), any(), any());
+        verify(sessions, never()).start(any(), any());
+    }
+
+    @Test
+    void playerWithoutASavedDreamHasNothingToResume() throws SQLException {
+        assertFalse(coordinator(selection).hasSavedDream(player));
+    }
+
+    @Test
+    void quittingCancelsLiveWorkButKeepsTheDurableDream() throws SQLException {
+        saveDream();
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        var pending = mock(TeleportSequence.class);
+        when(pending.isActive()).thenReturn(true);
+        when(teleport.teleport(any(), any(), any())).thenReturn(pending);
+        DreamCoordinator coordinator = coordinator(selection);
+        coordinator.beginOrContinue(player);
+
+        coordinator.onQuit(player);
+
+        verify(pending).cancel();
+        verify(schedule, org.mockito.Mockito.atLeastOnce()).cancel(player);
+        assertFalse(coordinator.isActive(player));
+        verify(sessions, never()).end(any());
+        verify(exit, never()).finish(any());
+    }
+
+    @Test
+    void anArrivalThatCompletesAfterTheQuitCommitsNothing() throws SQLException {
+        saveDream();
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        var callback = new java.util.concurrent.atomic.AtomicReference<Consumer<TeleportOutcome>>();
+        when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
+            callback.set(invocation.getArgument(2));
+            return new TeleportSequence();
+        });
+        DreamCoordinator coordinator = coordinator(selection);
+        coordinator.beginOrContinue(player);
+
+        coordinator.onQuit(player);
+        callback.get().accept(TeleportOutcome.ARRIVED);
+
+        verify(visits, never()).recordVisit(any(), anyLong());
+        verify(schedule, never()).reset(any(), any());
+    }
+
+    @Test
+    void shutdownCancelsEveryPendingTeleportAndForgetsLiveState() throws SQLException {
+        saveDream();
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        var pending = mock(TeleportSequence.class);
+        when(pending.isActive()).thenReturn(true);
+        when(teleport.teleport(any(), any(), any())).thenReturn(pending);
+        DreamCoordinator coordinator = coordinator(selection);
+        coordinator.beginOrContinue(player);
+
+        coordinator.shutdown();
+
+        verify(pending).cancel();
+        assertFalse(coordinator.isActive(player));
+        verify(sessions, never()).end(any());
     }
 }

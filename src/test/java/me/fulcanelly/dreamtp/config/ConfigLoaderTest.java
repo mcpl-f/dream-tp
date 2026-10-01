@@ -180,6 +180,31 @@ class ConfigLoaderTest {
         assertTrue(message.contains("exit.mode"), message);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "teleport.hop.count,1",
+            "teleport.hop.radius,0",
+            "teleport.hop.delay-millis,0",
+            "schedule.first-delay-seconds,0",
+            "schedule.interval-seconds,1",
+            "schedule.countdown-seconds,0",
+    })
+    void acceptsTheSmallestValidValueOfEveryNumericBoundary(String path, String value) {
+        assertDoesNotThrow(() -> parse(nested(path, value)));
+    }
+
+    @Test
+    void everyDocumentedModeIsAccepted() {
+        assertDoesNotThrow(() -> parse("""
+                eligibility: { mode: first-join }
+                point-selection: { mode: cyclic }
+                end: { mode: playtime, max-playtime-hours: 0.5 }
+                exit: { mode: stay }
+                teleport: { mode: direct }
+                schedule: { countdown-display: chat }
+                """));
+    }
+
     /** {@code a.b.c} / {@code v} -> nested YAML, so the tests can address keys by their full path. */
     private static String nested(String path, String value) {
         String[] parts = path.split("\\.");

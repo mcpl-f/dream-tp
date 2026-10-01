@@ -11,7 +11,7 @@ me/fulcanelly/dreamtp/
 	DreamTeleportPlugin.java            # Bukkit entrypoint; config + lifecycle
 	boot/
 		DreamTpBootstrap.java              # composition root: build db/repos/services, register listeners/command/job
-		DreamTpRuntime.java                # owns shutdown cleanup: pending player timers + db connection
+		DreamTpRuntime.java                # shutdown: cancels timers/hops via their owners, then closes the db
 	config/
 		DreamTpConfig.java                 # typed, validated settings records (one per config.yml section)
 		ConfigLoader.java                  # the only raw-YAML reader; config.yml -> DreamTpConfig, lang/*.yml -> MessageCatalog
@@ -20,7 +20,7 @@ me/fulcanelly/dreamtp/
 	dream/
 		DreamCoordinator.java              # next-point flow: end condition -> selection -> teleport, or exit; in-memory live sessions
 		model/
-			DreamSession.java                 # live per-player dream state
+			DreamSession.java                 # live per-player dream state (committed = durable after first arrival)
 			DreamContext.java                 # player + session, given to end conditions / exit strategies
 			OriginalPosition.java             # where to send a player back to
 		eligibility/
@@ -44,7 +44,8 @@ me/fulcanelly/dreamtp/
 			CountdownPresenter.java           # renders "N seconds left" as chat or title (+chat)
 			DreamMessageService.java          # countdown + random "it was just a dream" line
 		listeners/
-			PlayerJoinListener.java           # join -> countdown -> first teleport         [done]
+			PlayerJoinListener.java           # join -> countdown -> start or resume the dream   [done]
+			PlayerQuitListener.java           # quit -> drop live work, keep durable dream
 			DreamInteractionListener.java     # cancel protected interaction, interrupt line, immediate next point
 			InteractionPolicy.java            # which interactions trigger (doors/buttons/levers allowed)
 		repository/
@@ -74,8 +75,9 @@ Everything above compiles (`mvn compile`); selection, end conditions, exit strat
 ```text
 PlayerJoinEvent
 	-> not eligible (already played >= max-playtime-hours): do nothing
-	-> eligible: countdown messages every second, then DreamCoordinator.beginOrContinue
-			-> no active session yet: capture current location as OriginalPosition, mark session active
+	-> eligible (or has a saved dream from an earlier quit): countdown, then DreamCoordinator.beginOrContinue
+			-> saved dream: resume it (original position kept); else new dream capturing the current location
+			-> a new dream is persisted only once its first teleport arrives (failed first teleport: nothing left behind)
 			-> an end condition (playtime, if configured) matched -> exit strategy; else PointSelectionStrategy picks a point
 			   (EXHAUSTED -> exit strategy: the natural finite completion)
 			-> TeleportStrategy (direct, or hop = N safe random spots around it) ends at the exact point
@@ -83,6 +85,9 @@ PlayerJoinEvent
 
 Successful arrival
 	-> DreamSchedule.reset: interval-seconds -> countdown-seconds -> next-point flow (may end the dream)
+
+Quit: timers, countdowns and pending hops are cancelled; the durable dream and visits stay.
+Rejoin: fresh live state from the saved dream; an old partial countdown/hop is never resumed.
 
 Protected interaction (break/place/container/interact) while session active
 	-> DreamInteractionListener cancels it, shows a random on-interrupt line
@@ -97,5 +102,5 @@ Protected interaction (break/place/container/interact) while session active
 
 ## P4: Verify
 
-- Unit tests for `DreamCoordinator` (mock repositories) (`SafeLocationFinder` and the teleport strategies are covered).
+- Regression suite (issue #11): `scenario/` runs the real coordinator, schedule, selection, strategies and in-memory SQLite on a virtual clock (`support/FakeScheduler`); `SafeHopInvariantTest` checks the safe-landing invariants on random terrain. Per-feature unit tests live next to each package.
 - Manual test on a dev server: join under an alt with low playtime, confirm countdown -> hops -> timer/countdown re-teleport -> punishment message + immediate teleport -> eventual return once `max-playtime-hours` is exceeded (temporarily set low for testing).

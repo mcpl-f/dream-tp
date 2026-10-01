@@ -22,6 +22,7 @@ import me.fulcanelly.dreamtp.dream.exit.StayAtLastPointExitStrategy;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
 import me.fulcanelly.dreamtp.dream.listeners.InteractionPolicy;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
+import me.fulcanelly.dreamtp.dream.listeners.PlayerQuitListener;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
@@ -63,17 +64,21 @@ public final class DreamTpBootstrap {
         DreamTpConfig config = configLoader.load();
         MessageCatalog catalog = configLoader.loadMessages(config.defaultLocale());
 
-        LocalDatabase database = database();
+        LocalDatabase database = new LocalDatabase(plugin);
+        DreamSchedule schedule = null;
+        DreamCoordinator coordinator = null;
         try {
+            new MigrationRunner(database.getConnection()).migrate();
+
             ShowcasePointRepository points = new ShowcasePointRepository(database.getConnection());
             PointVisitRepository visits = new PointVisitRepository(database.getConnection());
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
 
             PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
             DreamMessageService messages = new DreamMessageService(catalog);
-            DreamSchedule schedule = new DreamSchedule(
+            schedule = new DreamSchedule(
                     plugin, config.schedule(), new CountdownPresenter(messages, config.schedule().countdownDisplay()));
-            DreamCoordinator coordinator = new DreamCoordinator(
+            coordinator = new DreamCoordinator(
                     sessions,
                     points,
                     visits,
@@ -84,15 +89,32 @@ public final class DreamTpBootstrap {
                     schedule,
                     plugin.getServer(),
                     plugin.getLogger());
-            coordinator.restoreActiveSessions();
 
             registerListeners(config, eligibility, coordinator, schedule, messages);
             registerCommands(points);
 
-            return new DreamTpRuntime(schedule, database);
+            return new DreamTpRuntime(coordinator, schedule, database);
         } catch (RuntimeException | SQLException e) {
-            database.close();
+            // Whatever was created before the failure must not outlive it.
+            try {
+                if (schedule != null) {
+                    schedule.cancelAll();
+                }
+                if (coordinator != null) {
+                    coordinator.shutdown();
+                }
+            } finally {
+                closeAfterFailure(database, e);
+            }
             throw e;
+        }
+    }
+
+    private void closeAfterFailure(LocalDatabase database, Exception startupFailure) {
+        try {
+            database.close();
+        } catch (SQLException closeFailure) {
+            startupFailure.addSuppressed(closeFailure);
         }
     }
 
@@ -133,12 +155,6 @@ public final class DreamTpBootstrap {
         };
     }
 
-    private LocalDatabase database() throws SQLException {
-        LocalDatabase database = new LocalDatabase(plugin);
-        new MigrationRunner(database.getConnection()).migrate();
-        return database;
-    }
-
     private void registerListeners(
             DreamTpConfig config,
             PlayerEligibilityStrategy eligibility,
@@ -147,6 +163,7 @@ public final class DreamTpBootstrap {
             DreamMessageService messages) {
         plugin.getServer().getPluginManager().registerEvents(
                 new PlayerJoinListener(plugin, eligibility, coordinator, schedule), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new PlayerQuitListener(coordinator), plugin);
         plugin.getServer().getPluginManager().registerEvents(
                 new DreamInteractionListener(
                         plugin, new InteractionPolicy(config.interaction()), coordinator, messages),

@@ -1,0 +1,392 @@
+package me.fulcanelly.dreamtp.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.UUID;
+import java.util.logging.Logger;
+
+import org.bukkit.Location;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
+import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.model.DreamContext;
+import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
+import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
+import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
+import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.persistence.MigrationRunner;
+import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
+import me.fulcanelly.dreamtp.support.FakeScheduler;
+import me.fulcanelly.dreamtp.teleport.DirectTeleportStrategy;
+import me.fulcanelly.dreamtp.teleport.HopTeleportStrategy;
+import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
+import me.fulcanelly.dreamtp.teleport.TeleportEffects;
+import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
+
+/**
+ * The gameplay loop end to end: real coordinator, schedule, selection, strategies and repositories
+ * (in-memory SQLite) on a virtual clock. Only Bukkit itself is mocked.
+ *
+ * Timeline with interval 30s + countdown 3s: a dream teleports 660 ticks after each arrival.
+ */
+class DreamLoopScenarioTest {
+
+    private static final long INTERVAL_TICKS = 30 * 20;
+    private static final long DUE_TICKS = INTERVAL_TICKS + 3 * 20;
+
+    private final FakeScheduler clock = new FakeScheduler();
+    private final Player player = mock(Player.class);
+    private final World world = mock(World.class);
+    private final Server server = mock(Server.class);
+    private final CountdownPresenter presenter = mock(CountdownPresenter.class);
+    private final DreamExitStrategy exit = mock(DreamExitStrategy.class);
+    private final List<Location> teleports = new ArrayList<>();
+    /** Visit counts as seen at the moment of each teleport call (to prove nothing is committed early). */
+    private final List<Map<Long, Integer>> visitsAtTeleport = new ArrayList<>();
+    private boolean teleportSucceeds = true;
+    private boolean failOnlyTheExactPoint;
+
+    private Connection connection;
+    private ShowcasePointRepository points;
+    private PointVisitRepository visits;
+    private DreamSessionRepository sessions;
+    private UUID playerId;
+    private DreamSchedule lastSchedule;
+
+    @BeforeEach
+    void setUp() throws SQLException {
+        connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+        new MigrationRunner(connection).migrate();
+        points = new ShowcasePointRepository(connection);
+        visits = new PointVisitRepository(connection);
+        sessions = new DreamSessionRepository(connection);
+
+        playerId = UUID.randomUUID();
+        when(world.getName()).thenReturn("world");
+        when(server.getWorld("world")).thenReturn(world);
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(player.getName()).thenReturn("newbie");
+        when(player.isOnline()).thenReturn(true);
+        when(player.getLocation()).thenReturn(new Location(world, 0.5, 64, 0.5, 0f, 0f));
+        when(player.teleport(any(Location.class))).thenAnswer(invocation -> {
+            Location destination = invocation.getArgument(0);
+            teleports.add(destination);
+            visitsAtTeleport.add(visitCounts());
+            boolean isExactPoint = destination.getX() % 100 == 0;
+            return teleportSucceeds && !(failOnlyTheExactPoint && isExactPoint);
+        });
+
+        // Three points at x = 100 / 200 / 300 (exact-point coordinates are multiples of 100).
+        points.insert("point/a", null, "admin", "world", 100, 64, 0, 10f, 5f);
+        points.insert("point/b", null, "admin", "world", 200, 64, 0, 20f, 5f);
+        points.insert("point/c", null, "admin", "world", 300, 64, 0, 30f, 5f);
+    }
+
+    @AfterEach
+    void tearDown() throws SQLException {
+        connection.close();
+    }
+
+    private Map<Long, Integer> visitCounts() {
+        try {
+            return new HashMap<>(visits.visitCountsFor(playerId));
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private DreamCoordinator coordinator(TeleportStrategy teleport) {
+        ScheduleSettings settings = new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT);
+        return new DreamCoordinator(
+                sessions, points, visits,
+                new FiniteRandomPointSelectionStrategy(new Random(11)),
+                List.of(), exit, teleport,
+                lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),
+                server, Logger.getLogger("scenario"));
+    }
+
+    /** Two intermediate hops at a fixed spot near each target, then the exact point. */
+    private TeleportStrategy twoHopStrategy() {
+        SafeLocationFinder finder = mock(SafeLocationFinder.class);
+        when(finder.findNear(any(Location.class), anyDouble())).thenAnswer(invocation -> {
+            Location target = invocation.getArgument(0);
+            return Optional.of(new Location(world, target.getX() + 1.5, 64, 1.5));
+        });
+        return new HopTeleportStrategy(
+                clock.plugin(), new HopSettings(2, 14, 350), mock(TeleportEffects.class), finder);
+    }
+
+    private DreamCoordinator directCoordinator() {
+        return coordinator(new DirectTeleportStrategy(mock(TeleportEffects.class)));
+    }
+
+    // ---- 3. timer preemption ----
+
+    @Test
+    void interactionPreemptsTheOldTimerAndArrivalStartsAFreshOne() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);                  // arrive A at t=0 -> timer A due at t=660
+        assertEquals(1, teleports.size());
+
+        clock.advance(400);
+        assertTrue(dream.interrupt(player));            // interaction at t=400 -> immediate B
+        clock.advance(1);
+        assertEquals(2, teleports.size());              // arrived B at t=401
+
+        clock.advance(1060 - 401);                      // past A's old deadline (660), before B's fresh one (1061)
+        assertEquals(2, teleports.size(), "the old A timer must never fire");
+
+        clock.advance(1);                               // t=1061: B's fresh timer is due
+        assertEquals(3, teleports.size());
+    }
+
+    @Test
+    void interactionDuringCountdownPreemptsIt() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);
+
+        clock.advance(INTERVAL_TICKS + 20);             // countdown running: showed 3, then 2
+        verify(presenter).show(player, 3);
+        verify(presenter).show(player, 2);
+
+        assertTrue(dream.interrupt(player));
+        clock.advance(1);
+        assertEquals(2, teleports.size());
+        clock.advance(100);                             // the old countdown would have shown 1 and fired by now
+
+        verify(presenter, never()).show(player, 1);     // the old countdown never reached 1
+        assertEquals(2, teleports.size());
+    }
+
+    @Test
+    void severalInteractionEventsOfOneActionMoveThePlayerOnlyOnce() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);
+
+        assertTrue(dream.interrupt(player));
+        assertFalse(dream.interrupt(player));
+        assertFalse(dream.interrupt(player));
+        clock.advance(1);
+
+        assertEquals(2, teleports.size());
+    }
+
+    // ---- 4. finite selection ----
+
+    @Test
+    void finiteDreamVisitsEachPointOnceThenEndsCleanly() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);                  // first arrival
+        for (int i = 0; i < 2; i++) {
+            clock.advance(DUE_TICKS);
+        }
+        assertEquals(3, teleports.size());
+        assertTrue(dream.isActive(player));
+
+        clock.advance(DUE_TICKS);                       // nothing unseen is left
+
+        assertEquals(3, teleports.size());
+        assertEquals(List.of(100.0, 200.0, 300.0), teleports.stream().map(Location::getX).sorted().toList());
+        assertEquals(Map.of(1L, 1, 2L, 1, 3L, 1), visitCounts());
+        verify(exit, times(1)).finish(any(DreamContext.class));
+        assertFalse(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isEmpty());
+        assertEquals(0, clock.pending(), "no orphan timers once the dream is over");
+    }
+
+    // ---- 5. state commit ordering ----
+
+    @Test
+    void failedFirstTeleportLeavesNoActiveDreamBehind() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        teleportSucceeds = false;
+
+        dream.beginOrContinue(player);
+
+        assertEquals(1, teleports.size());
+        assertTrue(visitCounts().isEmpty(), "failed arrival must not count as a visit");
+        assertFalse(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isEmpty(), "nothing durable may be left active");
+        assertEquals(0, clock.pending());
+        verify(exit, never()).finish(any(DreamContext.class));
+    }
+
+    @Test
+    void firstSuccessfulArrivalMakesTheDreamDurable() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+
+        dream.beginOrContinue(player);
+
+        assertTrue(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isPresent());
+        assertEquals(1, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    @Test
+    void failedLaterTeleportKeepsPreviousProgressAndRetriesAfterAFreshInterval() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);                  // arrived at the first point
+        Map<Long, Integer> afterFirst = visitCounts();
+
+        teleportSucceeds = false;
+        clock.advance(DUE_TICKS);                       // second teleport is refused
+        assertEquals(2, teleports.size());
+        assertEquals(afterFirst, visitCounts(), "a refused teleport must not add a visit");
+        assertTrue(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isPresent());
+
+        teleportSucceeds = true;
+        clock.advance(DUE_TICKS);                       // retry after a fresh interval
+
+        assertEquals(3, teleports.size());
+        assertEquals(2, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    @Test
+    void visitIsCommittedOnlyAfterTheExactPointIsReachedNotDuringHops() throws SQLException {
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+
+        dream.beginOrContinue(player);
+        clock.advance(100);
+
+        assertEquals(3, teleports.size());              // 2 hops + exact point
+        assertTrue(visitsAtTeleport.get(0).isEmpty());
+        assertTrue(visitsAtTeleport.get(1).isEmpty());
+        assertTrue(visitsAtTeleport.get(2).isEmpty(), "committed after the final teleport returned, not during it");
+        assertEquals(1, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    @Test
+    void refusedFinalHopRecordsNoVisit() throws SQLException {
+        failOnlyTheExactPoint = true;
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+
+        dream.beginOrContinue(player);
+        clock.advance(100);
+
+        assertEquals(3, teleports.size());
+        assertTrue(visitCounts().isEmpty());
+    }
+
+    // ---- quit / rejoin ----
+
+    @Test
+    void quitCancelsAllLiveWorkButKeepsTheDurableDreamAndVisits() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);                  // arrived at the first point; timer running
+        Map<Long, Integer> visitsBeforeQuit = visitCounts();
+
+        dream.onQuit(player);
+        clock.advance(3 * DUE_TICKS);
+
+        assertEquals(1, teleports.size(), "a player who left must not be teleported");
+        assertEquals(0, clock.pending());
+        assertFalse(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isPresent(), "the durable dream must survive the quit");
+        assertEquals(visitsBeforeQuit, visitCounts());
+    }
+
+    @Test
+    void rejoinContinuesTheSavedDreamWithFreshStateAndTheOriginalPosition() throws SQLException {
+        DreamCoordinator beforeRestart = directCoordinator();
+        DreamSchedule oldSchedule = lastSchedule;
+        beforeRestart.beginOrContinue(player);
+        oldSchedule.cancelAll();                        // a restart kills all live timers
+        beforeRestart.shutdown();
+        var firstOrigin = sessions.findActive(playerId).orElseThrow().getOriginal();
+        // Server restart: a brand-new coordinator knows nothing live, only the database.
+        DreamCoordinator afterRestart = directCoordinator();
+        assertTrue(afterRestart.hasSavedDream(player));
+        when(player.getLocation()).thenReturn(new Location(world, 999.5, 70, 999.5));   // where they rejoin
+
+        afterRestart.beginOrContinue(player);
+
+        assertEquals(2, teleports.size());
+        assertEquals(2, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
+        assertEquals(2, visitCounts().size(), "finite selection must not repeat the already visited point");
+        assertEquals(firstOrigin, sessions.findActive(playerId).orElseThrow().getOriginal());
+        clock.advance(DUE_TICKS);                       // and it keeps going on a fresh schedule
+        assertEquals(3, teleports.size());
+    }
+
+    @Test
+    void rejoinNeverResumesAnOldPartialHopSequence() throws SQLException {
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+        dream.beginOrContinue(player);                  // first hop done, two more pending
+        assertEquals(1, teleports.size());
+
+        dream.onQuit(player);
+        clock.advance(200);
+
+        assertEquals(1, teleports.size(), "the old hop sequence must not continue after the quit");
+        assertTrue(sessions.findActive(playerId).isEmpty(), "the first point was never reached: nothing durable");
+
+        dream.beginOrContinue(player);                  // rejoin: a whole new sequence
+        clock.advance(200);
+
+        assertEquals(1 + 3, teleports.size());
+    }
+
+    @Test
+    void quittingMidHopOfALaterTransitionLeavesProgressAsItWas() throws SQLException {
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+        dream.beginOrContinue(player);
+        clock.advance(100);                             // first point reached (2 hops + exact)
+        Map<Long, Integer> stable = visitCounts();
+        assertEquals(3, teleports.size());
+
+        assertTrue(dream.interrupt(player));
+        clock.advance(1);                               // second transition: first hop happens
+        assertEquals(4, teleports.size());
+        dream.onQuit(player);
+        clock.advance(300);
+
+        assertEquals(4, teleports.size());
+        assertEquals(stable, visitCounts());
+        assertTrue(sessions.findActive(playerId).isPresent());
+        assertEquals(0, clock.pending());
+    }
+
+    @Test
+    void shutdownLeavesNoPendingWorkAndKeepsTheDurableDream() throws SQLException {
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+        dream.beginOrContinue(player);
+        clock.advance(100);
+        dream.interrupt(player);
+        clock.advance(1);                               // mid-hop of the second transition
+
+        dream.shutdown();                               // what DreamTpRuntime.stop() does, together with:
+        lastSchedule.cancelAll();
+        clock.advance(300);
+
+        assertEquals(4, teleports.size());
+        assertTrue(sessions.findActive(playerId).isPresent());
+    }
+}

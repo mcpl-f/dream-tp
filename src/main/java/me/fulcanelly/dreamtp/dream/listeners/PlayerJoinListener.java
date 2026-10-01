@@ -13,7 +13,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.sql.SQLException;
 
-/** On join, counts down ({@code schedule.first-delay-seconds}) then starts the dream. */
+/** On join, counts down ({@code schedule.first-delay-seconds}) then starts or resumes the dream. */
 @RequiredArgsConstructor
 public final class PlayerJoinListener implements Listener {
 
@@ -25,10 +25,20 @@ public final class PlayerJoinListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        if (!eligibility.isEligible(player)) {
+        if (!eligibility.isEligible(player) && !hasSavedDream(player)) {
             return;
         }
         schedule.initialCountdown(player, () -> startDream(player));
+    }
+
+    // A player who quit mid-dream resumes it even if they would no longer qualify (e.g. first-join mode).
+    private boolean hasSavedDream(Player player) {
+        try {
+            return dreamSessions.hasSavedDream(player);
+        } catch (SQLException e) {
+            plugin.getLogger().warning("DreamTP could not check " + player.getName() + "'s saved dream: " + e.getMessage());
+            return false;
+        }
     }
 
     private void startDream(Player player) {

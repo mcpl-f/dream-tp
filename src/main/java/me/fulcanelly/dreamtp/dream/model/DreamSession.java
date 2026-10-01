@@ -25,6 +25,17 @@ public final class DreamSession {
     @Setter
     private volatile Long lastPointId;
 
+    /**
+     * Whether this dream has been made durable. A new dream is only persisted once its first teleport
+     * really arrived, so a failed first teleport leaves nothing behind.
+     */
+    @Getter
+    private volatile boolean committed;
+
+    public void markCommitted() {
+        committed = true;
+    }
+
     /** The one in-flight teleport for this player, if any. */
     private TeleportSequence teleport;
 
