@@ -20,13 +20,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedConstruction;
 
 import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.persistence.LocalDatabase;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
+import me.fulcanelly.dreamtp.support.BukkitRegistries;
 
+@ExtendWith(BukkitRegistries.class)
 class DreamTpBootstrapTest {
 
     @TempDir

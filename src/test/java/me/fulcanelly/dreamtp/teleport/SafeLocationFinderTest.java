@@ -12,9 +12,12 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.support.TerrainWorld;
 
+@ExtendWith(BukkitRegistries.class)
 class SafeLocationFinderTest {
 
     private static final double RADIUS = 10.0;
@@ -121,6 +124,6 @@ class SafeLocationFinderTest {
 
     @Test
     void grassAndFlowersCountAsFreeSpace() {
-        assertTrue(SafeLocationFinder.isSafeStanding(Material.GRASS_BLOCK, Material.GRASS, Material.AIR));
+        assertTrue(SafeLocationFinder.isSafeStanding(Material.GRASS_BLOCK, Material.SHORT_GRASS, Material.AIR));
     }
 }

@@ -12,7 +12,9 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.support.TerrainWorld;
 import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
 
@@ -20,13 +22,14 @@ import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
  * Invariant-style: whatever terrain the world has, a location the finder returns must be
  * safe and inside the radius - checked by an independent re-statement of the rules.
  */
+@ExtendWith(BukkitRegistries.class)
 class SafeHopInvariantTest {
 
     private static final double RADIUS = 12.0;
     private static final Material[] PALETTE = {
             Material.AIR, Material.AIR, Material.AIR, Material.STONE, Material.STONE, Material.GRASS_BLOCK,
             Material.LAVA, Material.WATER, Material.FIRE, Material.CACTUS, Material.MAGMA_BLOCK, Material.OAK_LEAVES,
-            Material.GRASS, Material.COBWEB, Material.OAK_SLAB,
+            Material.SHORT_GRASS, Material.COBWEB, Material.OAK_SLAB,
     };
 
     private static Material noisy(long seed, int x, int y, int z) {

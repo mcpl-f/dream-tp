@@ -18,8 +18,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
+import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.support.FakeScheduler;
 import me.fulcanelly.dreamtp.support.TerrainWorld;
 import me.fulcanelly.dreamtp.teleport.HopTeleportStrategy;
@@ -28,6 +30,7 @@ import me.fulcanelly.dreamtp.teleport.TeleportEffects;
 import me.fulcanelly.dreamtp.teleport.TeleportOutcome;
 
 /** The real hop strategy on the real safe-location finder, paced by virtual time. */
+@ExtendWith(BukkitRegistries.class)
 class HopSequenceScenarioTest {
 
     private static final double RADIUS = 14.0;
