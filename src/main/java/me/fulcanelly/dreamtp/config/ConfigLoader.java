@@ -172,15 +172,16 @@ public final class ConfigLoader {
             return fallback;
         }
 
-        /** Bukkit enum constant (Particle, Sound) by its upper-case name. */
-        <E extends Enum<E>> E constant(String path, Class<E> type, E fallback) {
+        /** Bukkit named constant (e.g. Particle or Sound) by its upper-case field name. */
+        <T> T constant(String path, Class<T> type, T fallback) {
             if (!root.isSet(path)) {
                 return fallback;
             }
             String raw = String.valueOf(root.get(path));
             try {
-                return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException e) {
+                Object value = type.getField(raw.trim().toUpperCase(Locale.ROOT)).get(null);
+                return type.cast(value);
+            } catch (ReflectiveOperationException | ClassCastException e) {
                 problems.add(path + ": unknown " + type.getSimpleName().toLowerCase(Locale.ROOT)
                         + " '" + raw + "'");
                 return fallback;
