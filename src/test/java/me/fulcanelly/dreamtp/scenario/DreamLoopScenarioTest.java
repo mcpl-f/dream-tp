@@ -221,6 +221,22 @@ class DreamLoopScenarioTest {
         assertEquals(0, clock.pending(), "no orphan timers once the dream is over");
     }
 
+    @Test
+    void zeroRegisteredPointsEndsTheNewDreamCleanlyWithoutAnythingStuckActive() throws SQLException {
+        points.removeByKey("point/a");
+        points.removeByKey("point/b");
+        points.removeByKey("point/c");
+        DreamCoordinator dream = directCoordinator();
+
+        dream.beginOrContinue(player);
+
+        assertTrue(teleports.isEmpty());
+        assertFalse(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isEmpty());
+        assertEquals(0, clock.pending());
+        verify(exit, never()).finish(any(DreamContext.class));
+    }
+
     // ---- 5. state commit ordering ----
 
     @Test
