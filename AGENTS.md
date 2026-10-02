@@ -32,6 +32,23 @@ The package tree should explain what the plugin does.
 - Keep diffs scoped to the issue.
 - Add focused tests for fragile state/selection/scheduling logic.
 
+## Tests
+Applies to all new or changed tests, AI-generated or hand-written. Do not mass-rewrite existing tests; apply it to the test groups you touch.
+- A test should be understandable without reading production code first.
+- Prefer explicit scenarios/state transitions over clever abstractions.
+- At the start of a logical group of related tests, add a small ASCII flow diagram of the behavior under test, for example:
+  ```text
+  eligible wave
+     -> Dream starts
+     -> point A arrives
+     -> point B arrives
+     -> visit limit reached
+     -> Dream ends
+  ```
+- One diagram per group of similar scenarios; do not repeat it before every test method.
+- Diagrams describe behavior, not implementation details.
+- Avoid helper/test abstraction layers that make the scenario harder to see than the code they replace.
+
 ## Verify
 - run `mvn test`
 - no new dependency cycle between top-level domains
