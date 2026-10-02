@@ -14,14 +14,17 @@ import org.bukkit.Sound;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 
+@ExtendWith(BukkitRegistries.class)
 class ConfigLoaderTest {
 
     private static DreamTpConfig parse(String yaml) {
