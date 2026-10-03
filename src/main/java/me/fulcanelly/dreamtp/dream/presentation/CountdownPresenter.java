@@ -17,11 +17,12 @@ public final class CountdownPresenter {
     private final DreamMessageService messages;
     private final CountdownDisplay display;
 
-    /** The title stays as is; the chat line (also the fallback) carries the visit counter. */
+    /** The title is only the number (the full line is too long for it); the chat line carries the text and the visit counter. */
     public void show(Player player, long secondsRemaining, VisitProgress progress) {
         String text = messages.countdown(player, secondsRemaining);
         if (display == CountdownDisplay.TITLE) {
-            player.sendTitle(text, "", TITLE_FADE_IN_TICKS, TITLE_STAY_TICKS, TITLE_FADE_OUT_TICKS);
+            player.sendTitle(Long.toString(secondsRemaining), "",
+                    TITLE_FADE_IN_TICKS, TITLE_STAY_TICKS, TITLE_FADE_OUT_TICKS);
         }
         // Chat is also the fallback for clients/players that hide titles.
         player.sendMessage(progress.prefixed(text));

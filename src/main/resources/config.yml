@@ -65,7 +65,9 @@ schedule:
   interval-seconds: 30
   # Length of that countdown; 0 teleports as soon as the interval is over.
   countdown-seconds: 3
-  countdown-display: title # chat | title (title is always mirrored in chat)
+  # How the countdown is shown: title = the remaining seconds as a big number on screen, chat = no titles at all.
+  # The full text line is always sent to chat either way.
+  countdown-display: title # chat | title
 
 # Protected actions are cancelled and answered with an on-interrupt line; the player is sent to the next point right away.
 interaction:
