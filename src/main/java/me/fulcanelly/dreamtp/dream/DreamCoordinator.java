@@ -123,12 +123,11 @@ public final class DreamCoordinator {
     /**
      * A voluntary entry (e.g. the bed-bounce ritual): starts a plain dream at once - on the next tick, without the
      * countdown - which is never a newcomer wave. Ignored while the player already has a dream, running or saved.
-     * It replaces whatever the player was waiting for (a join countdown, the wait for a wave).
+     * It replaces whatever the player was waiting for (a join countdown, the wait for a wave). Returns whether the
+     * entry was accepted.
      */
-    public void beginManual(Player player) {
-        if (savedDream(player).isEmpty()) {
-            schedule.triggerNow(player, () -> beginLogged(player, true));
-        }
+    public boolean beginManual(Player player) {
+        return savedDream(player).isEmpty() && schedule.triggerNow(player, () -> beginLogged(player, true));
     }
 
     /**

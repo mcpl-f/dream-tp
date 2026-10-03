@@ -826,6 +826,17 @@ class DreamCoordinatorTest {
     }
 
     @Test
+    void manualEntryAnswersWhetherItWasAccepted() throws SQLException {
+        when(schedule.triggerNow(any(), any())).thenReturn(true);
+        DreamCoordinator coordinator = coordinator(selection);
+
+        assertTrue(coordinator.beginManual(player));
+
+        saveDream();
+        assertFalse(coordinator(selection).beginManual(player), "a saved dream is not replaced");
+    }
+
+    @Test
     void leavingIsIgnoredWithoutALiveDream() throws SQLException {
         coordinator(selection).leave(player);
 

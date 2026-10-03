@@ -20,6 +20,7 @@ import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.condition.PlaytimeEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
+import me.fulcanelly.dreamtp.dream.finish.action.ExitMessageAction;
 import me.fulcanelly.dreamtp.dream.finish.action.ReturnToOriginAction;
 import me.fulcanelly.dreamtp.dream.finish.action.StayAtLastPointAction;
 import me.fulcanelly.dreamtp.dream.listeners.BedBounceListener;
@@ -99,7 +100,7 @@ public final class DreamTpBootstrap {
                     new SharedDreams(config.sharedDreams(), visits, new Random()),
                     finishConditions(config.finish(), visitLimit),
                     visitLimit,
-                    exitAction(config.finish()),
+                    new ExitMessageAction(exitAction(config.finish()), messages),
                     teleportStrategy(config.teleport()),
                     schedule,
                     plugin.getServer(),
@@ -200,7 +201,7 @@ public final class DreamTpBootstrap {
                 && config.bedBounces().enabled()) {
             BedBounceRitual ritual = new BedBounceRitual(config.bedBounces().count(), config.bedBounces().maxGapMillis());
             plugin.getServer().getPluginManager().registerEvents(
-                    new BedBounceListener(coordinator, ritual, System::currentTimeMillis), plugin);
+                    new BedBounceListener(coordinator, ritual, messages, System::currentTimeMillis), plugin);
         }
         plugin.getServer().getPluginManager().registerEvents(
                 new DreamInteractionListener(

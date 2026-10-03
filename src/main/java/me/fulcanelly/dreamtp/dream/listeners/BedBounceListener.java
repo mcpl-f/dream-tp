@@ -3,6 +3,7 @@ package me.fulcanelly.dreamtp.dream.listeners;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
+import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -43,6 +44,7 @@ public final class BedBounceListener implements Listener {
 
     private final DreamCoordinator coordinator;
     private final BedBounceRitual ritual;
+    private final DreamMessageService messages;
     private final LongSupplier clockMillis;
 
     private final Map<UUID, Long> lastDownStepMillis = new HashMap<>();
@@ -88,9 +90,17 @@ public final class BedBounceListener implements Listener {
         if (ritual.bounce(playerId, bed, now)) {
             if (coordinator.isActive(player)) {
                 coordinator.leave(player);
-            } else {
-                coordinator.beginManual(player);
+            } else if (coordinator.beginManual(player)) {
+                sayOnEnter(player);
             }
+        }
+    }
+
+    // The dream starts at once, with no countdown line before it, so this is the only thing that tells the player.
+    private void sayOnEnter(Player player) {
+        String line = messages.randomOnEnter(player);
+        if (!line.isEmpty()) {
+            player.sendMessage(line);
         }
     }
 

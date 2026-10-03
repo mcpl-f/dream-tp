@@ -1,6 +1,7 @@
 package me.fulcanelly.dreamtp.dream.listeners;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,11 +25,12 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
+import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 
 /*
  * bounce on bed A: the player drops onto the bed, then is thrown up again
  *
- * bounce A -> bounce A -> bounce A -> manual Dream (3 bounces, at most 1000ms apart)
+ * bounce A -> bounce A -> bounce A -> manual Dream (3 bounces, at most 1000ms apart), and a line is said
  *                                      ... or, if the player already has a Dream: they leave it
  *
  * nothing happens when:
@@ -43,13 +45,16 @@ class BedBounceListenerTest {
     private final World world = mock(World.class);
     private final Player player = mock(Player.class);
     private final DreamCoordinator coordinator = mock(DreamCoordinator.class);
+    private final DreamMessageService messages = mock(DreamMessageService.class);
     private BedBounceListener listener;
 
     @BeforeEach
     void setUp() {
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(world.getName()).thenReturn("world");
-        listener = new BedBounceListener(coordinator, new BedBounceRitual(3, 1000), clock::get);
+        when(coordinator.beginManual(player)).thenReturn(true);
+        when(messages.randomOnEnter(player)).thenReturn("Down. Down. Further down.");
+        listener = new BedBounceListener(coordinator, new BedBounceRitual(3, 1000), messages, clock::get);
     }
 
     /** A bed half at block (x, 64, 0); {@code head} halves point north, so their foot half is one block south. */
@@ -114,6 +119,34 @@ class BedBounceListenerTest {
         bounceOn(bed);
 
         verify(coordinator).beginManual(player);
+    }
+
+    @Test
+    void theNewDreamIsAnnouncedWithAnEnterLineBecauseNoCountdownSaysAnything() {
+        Block bed = bedBlock(10, false);
+
+        bounceOn(bed);
+        bounceOn(bed);
+        verify(player, never()).sendMessage(anyString());
+        bounceOn(bed);
+
+        verify(player).sendMessage("Down. Down. Further down.");
+    }
+
+    @Test
+    void nothingIsSaidWhenTheEntryIsRefusedOrThereAreNoLines() {
+        Block bed = bedBlock(10, false);
+        when(coordinator.beginManual(player)).thenReturn(false);
+        for (int i = 0; i < 3; i++) {
+            bounceOn(bed);
+        }
+        when(coordinator.beginManual(player)).thenReturn(true);
+        when(messages.randomOnEnter(player)).thenReturn("");
+        for (int i = 0; i < 3; i++) {
+            bounceOn(bed);
+        }
+
+        verify(player, never()).sendMessage(anyString());
     }
 
     @Test
@@ -215,6 +248,7 @@ class BedBounceListenerTest {
 
         verify(coordinator).leave(player);
         verify(coordinator, never()).beginManual(player);
+        verify(player, never()).sendMessage(anyString());       // the exit line comes with the exit itself
     }
 
     @Test

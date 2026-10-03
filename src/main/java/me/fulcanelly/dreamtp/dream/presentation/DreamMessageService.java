@@ -21,7 +21,21 @@ public final class DreamMessageService {
 
     /** One of the configured "it was just a dream"-style lines, picked at random. */
     public String randomOnInterrupt(Player player) {
-        List<String> lines = messages.messageList(locale(player), "on-interrupt");
+        return randomLine(player, "on-interrupt");
+    }
+
+    /** One of the lines for falling asleep on their own (no countdown says anything then), at random; "" if none. */
+    public String randomOnEnter(Player player) {
+        return randomLine(player, "on-enter");
+    }
+
+    /** One of the lines for a dream ending, at random; "" if none. */
+    public String randomOnExit(Player player) {
+        return randomLine(player, "on-exit");
+    }
+
+    private String randomLine(Player player, String key) {
+        List<String> lines = messages.messageList(locale(player), key);
         if (lines.isEmpty()) {
             return "";
         }

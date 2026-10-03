@@ -9,3 +9,31 @@ on-interrupt:
   - "Wrong memory."
   - "Wake up."
   - "Nothing happened."
+
+# Said when a player falls asleep on their own (bed bounces): that dream starts at once, with no countdown line before it.
+# One is picked at random; keep these vague and unsettling, never mention the plugin/mechanic.
+on-enter:
+  - "The bed is not as soft as it was."
+  - "You close your eyes. Something opens its own."
+  - "Down. Down. Further down."
+  - "Don't count the bounces. They are counting you."
+  - "The ceiling was never that far away."
+  - "Someone has been waiting for you to fall asleep."
+  - "Shh. They can hear you thinking."
+  - "The floor remembers your weight."
+  - "You were already asleep. You just forgot."
+  - "Don't open your eyes. They are already open."
+
+# Said when a dream ends, however it ends (the player is back by then if the exit-mode sends them back).
+# One is picked at random.
+on-exit:
+  - "You wake up. Something stays behind."
+  - "Everything you saw was true."
+  - "You were never gone. You were just somewhere else."
+  - "Wake up. No. Don't turn around."
+  - "It remembers where you have been."
+  - "The bed is still warm. Not with your warmth."
+  - "You forgot something there. It did not forget you."
+  - "Morning. Or whatever is pretending to be."
+  - "That was not the first time."
+  - "Someone woke up with you."
