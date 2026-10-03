@@ -20,6 +20,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -139,10 +143,31 @@ public final class ConfigLoader {
         if (files != null) {
             for (File file : files) {
                 String locale = file.getName().substring(0, file.getName().length() - ".yml".length());
-                locales.put(locale, YamlConfiguration.loadConfiguration(file));
+                YamlConfiguration lang = YamlConfiguration.loadConfiguration(file);
+                fillMissingFromBundled(locale, lang);
+                locales.put(locale, lang);
             }
         }
         return new MessageCatalog(defaultLocale, locales);
+    }
+
+    // A lang file saved by an older version lacks the lines added since; those come from the jar's copy (in memory,
+    // the file is not touched), so an upgrade does not silence them. Whatever the file sets - even an empty list - stays.
+    private void fillMissingFromBundled(String locale, YamlConfiguration lang) {
+        InputStream resource = plugin.getResource("lang/" + locale + ".yml");
+        if (resource == null) {
+            return;
+        }
+        try (java.io.Reader reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
+            YamlConfiguration bundled = YamlConfiguration.loadConfiguration(reader);
+            for (String key : bundled.getKeys(false)) {
+                if (!lang.isSet(key)) {
+                    lang.set(key, bundled.get(key));
+                }
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("DreamTP could not read the bundled lang/" + locale + ".yml: " + e.getMessage());
+        }
     }
 
     /** Typed reads that record a type/unknown-value problem (and use the default) instead of guessing. */

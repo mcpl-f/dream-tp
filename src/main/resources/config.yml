@@ -61,10 +61,10 @@ newcomer:
   waves:
     - at-playtime: 0m    # 30s | 3m | 1h
       visits: 3
-    - at-playtime: 3m
+    - at-playtime: 1m
       visits: 3
-    # - at-playtime: 10m
-    #   visits: 3
+    - at-playtime: 2m
+      visits: 3
 
 teleport:
   mode: hop # direct | hop
@@ -79,7 +79,7 @@ teleport:
     particle:
       - PORTAL
       - SMOKE
-      - SOUL_FIRE_FLAME
+      # - SOUL_FIRE_FLAME
       - REVERSE_PORTAL
       - CAMPFIRE_COSY_SMOKE
       - CAMPFIRE_SIGNAL_SMOKE
@@ -88,18 +88,25 @@ teleport:
     sound:
       - ENTITY_ENDERMAN_TELEPORT
       - ITEM_CHORUS_FRUIT_TELEPORT
-      - BLOCK_END_GATEWAY_SPAWN
-      - BLOCK_END_PORTAL_SPAWN
-      - BLOCK_END_PORTAL_FRAME_FILL
-      - BLOCK_RESPAWN_ANCHOR_DEPLETE
-      - BLOCK_RESPAWN_ANCHOR_CHARGE
+      # - BLOCK_END_GATEWAY_SPAWN
+      # - BLOCK_END_PORTAL_SPAWN
+      # - BLOCK_END_PORTAL_FRAME_FILL
+      # - BLOCK_RESPAWN_ANCHOR_DEPLETE
+      # - BLOCK_RESPAWN_ANCHOR_CHARGE
     # ^ the same: a random one of these at every landing
 
+# The pace INSIDE every dream, whatever started it (first-join / playtime / a newcomer wave / a bed bounce): how long a player
+# stays at a point and the countdown before each teleport. It does not decide for whom or when a dream starts (eligibility,
+# newcomer.waves[].at-playtime) or how long it lasts (finish, newcomer.waves[].visits), so it does not conflict with waves:
+# a wave only brings its own start time and visit count, and then runs on this pace.
+# Rename idea (not done): schedule -> pace; first-enter-delay-seconds -> entry-countdown-seconds, as "first-enter" reads
+# like the first-join eligibility mode, which it has nothing to do with.
 schedule:
-  # Countdown shown after joining, before the very first teleport of a NEW dream (a resumed dream has none).
+  # Countdown before the very first teleport of a NEW dream that starts by itself: after joining (first-join / playtime), or
+  # once a newcomer wave becomes due. A bed-bounce dream has none (it starts at once), and neither has a resumed dream.
   first-enter-delay-seconds: 3
   # Time spent at a point before the next-teleport countdown starts (restarts after every arrival).
-  next-point-interval-seconds: 30
+  next-point-interval-seconds: 15
   # Length of that countdown; 0 teleports as soon as the interval is over.
   countdown-seconds: 3
   # How the countdown is shown: title = the remaining seconds as a big number on screen, chat = no titles at all.
@@ -147,7 +154,7 @@ shared-dreams:
   #   Entering a dream is never a trigger: the sleepers a newcomer joins do not move.
   #   (To turn sharing off altogether use enabled: false.)
 
-  on-timer-tp: independent
+  on-timer-tp: all
   # ^ what to do when the regular Dream timer says a player's time at a point is up (they stayed for
   #   schedule.next-point-interval-seconds, the countdown ran out, and they are moved on without touching anything).
   #   Same as on-trigger-tp, but a timer can also stay independent:
