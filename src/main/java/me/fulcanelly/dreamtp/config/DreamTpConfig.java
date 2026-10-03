@@ -59,7 +59,8 @@ public record DreamTpConfig(
 
     public record HopSettings(int count, double radius, long delayMillis) {}
 
-    public record EffectsSettings(Particle particle, Sound sound) {}
+    /** What is played at a landing: one particle and one sound, each picked at random from its (non-empty) list. */
+    public record EffectsSettings(List<Particle> particles, List<Sound> sounds) {}
 
     public record ScheduleSettings(
             int firstEnterDelaySeconds, int nextPointIntervalSeconds, int countdownSeconds, CountdownDisplay countdownDisplay) {

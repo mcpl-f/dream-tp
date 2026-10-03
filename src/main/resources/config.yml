@@ -76,8 +76,24 @@ teleport:
     delay-millis: 350
 
   effects:
-    particle: PORTAL
-    sound: ENTITY_ENDERMAN_TELEPORT
+    particle:
+      - PORTAL
+      - SMOKE
+      - SOUL_FIRE_FLAME
+      - REVERSE_PORTAL
+      - CAMPFIRE_COSY_SMOKE
+      - CAMPFIRE_SIGNAL_SMOKE
+    # ^ played at every landing (every hop too); a random one of these each time. A single value works as well
+
+    sound:
+      - ENTITY_ENDERMAN_TELEPORT
+      - ITEM_CHORUS_FRUIT_TELEPORT
+      - BLOCK_END_GATEWAY_SPAWN
+      - BLOCK_END_PORTAL_SPAWN
+      - BLOCK_END_PORTAL_FRAME_FILL
+      - BLOCK_RESPAWN_ANCHOR_DEPLETE
+      - BLOCK_RESPAWN_ANCHOR_CHARGE
+    # ^ the same: a random one of these at every landing
 
 schedule:
   # Countdown shown after joining, before the very first teleport of a NEW dream (a resumed dream has none).

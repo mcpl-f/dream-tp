@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Set;
 
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -72,7 +74,60 @@ class ConfigLoaderTest {
                 """);
 
         assertEquals(Set.of(FinishSettings.Mode.PLAYTIME), config.finish().modes());
-        assertEquals(Particle.PORTAL, config.teleport().effects().particle());
+        assertEquals(List.of(Particle.PORTAL), config.teleport().effects().particles());
+    }
+
+    /*
+     * teleport.effects.particle / sound: a list, one of them is played at random (a single value is a list of one)
+     */
+
+    @Test
+    void effectsAreLists() {
+        DreamTpConfig config = parse("""
+                teleport:
+                  effects:
+                    particle: [portal, SMOKE, soul_fire_flame]
+                    sound:
+                      - ENTITY_ENDERMAN_TELEPORT
+                      - item_chorus_fruit_teleport
+                """);
+
+        assertEquals(List.of(Particle.PORTAL, Particle.SMOKE, Particle.SOUL_FIRE_FLAME),
+                config.teleport().effects().particles());
+        assertEquals(List.of(Sound.ENTITY_ENDERMAN_TELEPORT, Sound.ITEM_CHORUS_FRUIT_TELEPORT),
+                config.teleport().effects().sounds());
+    }
+
+    @Test
+    void effectsDefaultToThePortalAndTheEndermanSound() {
+        DreamTpConfig config = parse("");
+
+        assertEquals(List.of(Particle.PORTAL), config.teleport().effects().particles());
+        assertEquals(List.of(Sound.ENTITY_ENDERMAN_TELEPORT), config.teleport().effects().sounds());
+    }
+
+    @Test
+    void anEmptyEffectListIsRejected() {
+        String message = message("""
+                teleport:
+                  effects:
+                    particle: []
+                """);
+
+        assertTrue(message.contains("teleport.effects.particle: must list at least one particle"), message);
+    }
+
+    @Test
+    void everyUnknownEntryOfAnEffectListIsReported() {
+        String message = message("""
+                teleport:
+                  effects:
+                    particle: [PORTAL, SPARKLES_OF_DOOM]
+                    sound: [MOO, ENTITY_ENDERMAN_TELEPORT]
+                """);
+
+        assertTrue(message.contains("teleport.effects.particle: unknown particle 'SPARKLES_OF_DOOM'"), message);
+        assertTrue(message.contains("teleport.effects.sound: unknown sound 'MOO'"), message);
     }
 
     @ParameterizedTest

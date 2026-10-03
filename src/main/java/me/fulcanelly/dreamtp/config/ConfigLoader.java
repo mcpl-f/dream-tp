@@ -84,8 +84,9 @@ public final class ConfigLoader {
                                 in.decimal("teleport.hop.radius", 14.0),
                                 in.integer("teleport.hop.delay-millis", 350)),
                         new EffectsSettings(
-                                in.constant("teleport.effects.particle", Particle.class, Particle.PORTAL),
-                                in.constant("teleport.effects.sound", Sound.class, Sound.ENTITY_ENDERMAN_TELEPORT))),
+                                in.constants("teleport.effects.particle", Particle.class, List.of(Particle.PORTAL)),
+                                in.constants("teleport.effects.sound", Sound.class,
+                                        List.of(Sound.ENTITY_ENDERMAN_TELEPORT)))),
                 new ScheduleSettings(
                         in.integer("schedule.first-enter-delay-seconds", 3),
                         in.integer("schedule.next-point-interval-seconds", 30),
@@ -325,19 +326,35 @@ public final class ConfigLoader {
             return raw instanceof Integer value ? value : problem(path, "a whole number", raw, 1);
         }
 
-        /** Bukkit named constant (e.g. Particle or Sound) by its upper-case field name. */
-        <T> T constant(String path, Class<T> type, T fallback) {
+        /** Bukkit named constants (e.g. Particles or Sounds) by their upper-case field names; a plain value counts as a list of one. */
+        <T> List<T> constants(String path, Class<T> type, List<T> fallback) {
             if (!root.isSet(path)) {
                 return fallback;
             }
-            String raw = String.valueOf(root.get(path));
-            try {
-                Object value = type.getField(raw.trim().toUpperCase(Locale.ROOT)).get(null);
-                return type.cast(value);
-            } catch (ReflectiveOperationException | ClassCastException e) {
-                problems.add(path + ": unknown " + type.getSimpleName().toLowerCase(Locale.ROOT)
-                        + " '" + raw + "'");
+            Object raw = root.get(path);
+            List<?> items = raw instanceof List<?> list ? list : List.of(raw);
+            if (items.isEmpty()) {
+                problems.add(path + ": must list at least one " + type.getSimpleName().toLowerCase(Locale.ROOT));
                 return fallback;
+            }
+
+            List<T> constants = new ArrayList<>();
+            for (Object item : items) {
+                T constant = constantOf(path, type, item);
+                if (constant != null) {
+                    constants.add(constant);
+                }
+            }
+            return constants.isEmpty() ? fallback : constants;
+        }
+
+        private <T> T constantOf(String path, Class<T> type, Object item) {
+            String raw = String.valueOf(item);
+            try {
+                return type.cast(type.getField(raw.trim().toUpperCase(Locale.ROOT)).get(null));
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                problems.add(path + ": unknown " + type.getSimpleName().toLowerCase(Locale.ROOT) + " '" + raw + "'");
+                return null;
             }
         }
 
