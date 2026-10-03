@@ -50,7 +50,7 @@ me/fulcanelly/dreamtp/
 			InteractionPolicy.java            # which interactions trigger (doors/buttons/levers allowed)
 		repository/
 			DreamSessionRepository.java       # durable active session + return position    [done]
-			PointVisitRepository.java         # per-player visit counts                     [done]
+			PointVisitRepository.java         # per-player visit event log: counts + recent visits [done]
 	point/
 		model/ShowcasePoint.java           # admin-registered location
 		repository/ShowcasePointRepository.java  # add/remove/list points                  [done]
@@ -65,7 +65,7 @@ me/fulcanelly/dreamtp/
 		SafeLocationFinder.java            # conservative safe spot near a point           [done, tested]
 	persistence/
 		LocalDatabase.java                 # sqlite connection
-		MigrationRunner.java               # showcase_points, point_visits, dream_sessions
+		MigrationRunner.java               # showcase_points, point_visit_events (legacy point_visits kept), dream_sessions
 ```
 
 Everything above compiles (`mvn compile`); selection, end conditions, exit strategies and the coordinator flow have passing unit tests. What's marked a stub or left with an inline `TODO(open question, ...)` is blocked on a decision in [open-questions.md](open-questions.md), not on unclear mechanics.

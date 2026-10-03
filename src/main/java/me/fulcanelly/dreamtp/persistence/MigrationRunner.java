@@ -34,6 +34,10 @@ public final class MigrationRunner {
             applyNewcomerWaves();
             markApplied(2);
         }
+        if (!applied.contains(3)) {
+            applyPointVisitEvents();
+            markApplied(3);
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -101,6 +105,26 @@ public final class MigrationRunner {
 
                   PRIMARY KEY (player_uuid, wave_index)
                 )
+                """);
+    }
+
+    // One row per successful arrival. The old point_visits aggregate has no per-visit order or time, so it is
+    // not turned into made-up events: it stays untouched (no longer written) and its counts are added on read,
+    // while the ordered history starts with this migration.
+    private void applyPointVisitEvents() throws SQLException {
+        execute("""
+                CREATE TABLE IF NOT EXISTS point_visit_events (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  player_uuid TEXT NOT NULL,
+                  point_id INTEGER NOT NULL,
+                  visited_at INTEGER NOT NULL,
+
+                  FOREIGN KEY (point_id) REFERENCES showcase_points(id)
+                )
+                """);
+        execute("""
+                CREATE INDEX IF NOT EXISTS idx_point_visit_events_player
+                ON point_visit_events(player_uuid, visited_at, id)
                 """);
     }
 

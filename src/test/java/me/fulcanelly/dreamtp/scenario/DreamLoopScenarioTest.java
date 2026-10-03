@@ -37,6 +37,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
+import me.fulcanelly.dreamtp.dream.model.PointVisit;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
@@ -226,6 +227,27 @@ class DreamLoopScenarioTest {
         assertFalse(dream.isActive(player));
         assertTrue(sessions.findActive(playerId).isEmpty());
         assertEquals(0, clock.pending(), "no orphan timers once the dream is over");
+    }
+
+    /*
+     * arrive at X -> visit logged
+     *   30s later arrive at Y -> visit logged
+     *   30s later arrive at Z -> visit logged
+     *     -> recent visits, newest first: Z, Y, X
+     */
+    @Test
+    void everyFinalArrivalIsLoggedInArrivalOrder() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);
+
+        // Points sit at x = 100 / 200 / 300 and have ids 1 / 2 / 3.
+        List<Long> arrivals = teleports.stream().map(destination -> (long) destination.getX() / 100).toList();
+        List<Long> newestFirst = visits.recentVisits(playerId, 10).stream().map(PointVisit::pointId).toList();
+
+        assertEquals(3, arrivals.size());
+        assertEquals(List.of(arrivals.get(2), arrivals.get(1), arrivals.get(0)), newestFirst);
     }
 
     @Test
