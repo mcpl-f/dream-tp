@@ -49,6 +49,7 @@ import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
@@ -276,19 +277,42 @@ class SharedDreamScenarioTest {
     }
 
     @Test
-    void aSavedDreamResumedWhileSomeoneSleepsJoinsThemToo() throws SQLException {
+    void aResumedDreamJoinsASleeperOnItsFirstTransitionNotOnResume() throws SQLException {
         sharedDreams(TpMode.TO_POINT, TransitionShare.ONE, TransitionShare.INDEPENDENT);
         Player a = player("A");
         Player b = player("B");
         script("castle");
         dream.beginOrContinue(a);
-        DreamSession saved = new DreamSession(b.getUniqueId(), new OriginalPosition("world", 0.5, 64, 0.5, 0f, 0f));
-        sessions.start(saved);
+        sessions.start(new DreamSession(b.getUniqueId(), new OriginalPosition("world", 0.5, 64, 0.5, 0f, 0f)));
 
         dream.beginOrContinue(b);
+        assertEquals(0, teleportsOf(b), "resuming moves nobody");
+        assertTrue(dream.isActive(b));
+
+        trigger(b);
+        clock.advance(1);
 
         assertEquals(List.of(spotOf("castle")), teleports.get(b));
+        assertEquals(List.of("shared_dream_join"), reasonsOf(b));
         assertEquals(1, selections.size());
+    }
+
+    @Test
+    void aJustResumedPlayerCanBeJoinedAtOnceByANewcomer() throws SQLException {
+        sharedDreams(TpMode.TO_POINT, TransitionShare.ONE, TransitionShare.INDEPENDENT);
+        Player b = player("B");
+        UUID savedDreamOwner = b.getUniqueId();
+        long savedDream = sessions.start(
+                new DreamSession(savedDreamOwner, new OriginalPosition("world", 0.5, 64, 0.5, 0f, 0f), null, 1));
+        visits.recordVisit(savedDreamOwner, idOf("church"), VisitReason.TIMER, savedDream);
+        dream.beginOrContinue(b);                       // resumed: its last point is known from its visit
+
+        Player a = player("A");
+        dream.beginOrContinue(a);
+
+        assertEquals(List.of(spotOf("church")), teleports.get(a));
+        assertEquals(0, teleportsOf(b));
+        assertEquals(0, selections.size());
     }
 
     @Test

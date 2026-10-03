@@ -22,11 +22,11 @@ With no points registered, selection is immediately `EXHAUSTED`, so a joining pl
 
 ## Late joiners
 
-Only `PlayerJoinListener` starts or resumes a dream (after the initial countdown). A player already online when the plugin is installed or `/reload`ed never gets a session. Decide whether "only triggers on join" is fine.
+Only `PlayerJoinListener` starts or resumes a dream (a new one after the initial countdown, a saved one at once). A player already online when the plugin is installed or `/reload`ed never gets a session. Decide whether "only triggers on join" is fine.
 
 ## Rejoin after quitting mid-hop
 
-The player's saved Minecraft position may be an intermediate hop location. MVP just resumes the normal dream flow (the next point is picked fresh); if that looks bad in practice, persist and restore the last stable showcase point instead.
+The player's saved Minecraft position may be an intermediate hop location. Rejoining teleports nobody - the dream resumes, the regular timer starts and the player stands where the server saved them until the first timer or interaction. If that looks bad in practice, send them back to the dream's last point on rejoin (it is known from the dream's visits).
 
 ## Interop with tg-bridge-boundary-guard
 

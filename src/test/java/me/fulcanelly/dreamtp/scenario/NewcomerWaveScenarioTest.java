@@ -196,7 +196,7 @@ class NewcomerWaveScenarioTest {
     /*
      * wave starts on join       -> visit 1: planned_wave
      *   its timer runs out      -> visit 2: timer
-     * (another run) quit mid-wave, rejoin -> the next visit: resume
+     * (another run) quit mid-wave, rejoin -> nothing at once; the next visit is the timer's
      */
 
     @Test
@@ -208,13 +208,14 @@ class NewcomerWaveScenarioTest {
     }
 
     @Test
-    void theVisitAfterRejoiningAWaveIsLabelledResume() throws SQLException {
+    void theVisitAfterRejoiningAWaveIsLabelledByItsTimer() throws SQLException {
         dream.onJoin(player);
         dream.onQuit(player);
 
         dream.onJoin(player);
+        clock.advance(DUE_TICKS);
 
-        assertEquals(List.of("planned_wave", "resume"), VisitLog.reasons(connection, playerId));
+        assertEquals(List.of("planned_wave", "timer"), VisitLog.reasons(connection, playerId));
     }
 
     @Test
@@ -222,12 +223,16 @@ class NewcomerWaveScenarioTest {
         dream.onJoin(player);                           // intro, visit 1 of 2
         dream.onQuit(player);
 
-        dream.onJoin(player);                           // resumes: visit 2 of 2, then it ends
-        assertEquals(2, teleports);
+        dream.onJoin(player);                           // resumes where it was: nothing is teleported
+        assertEquals(1, teleports);
         assertEquals(0, activeWave());
+        assertEquals(new VisitProgress(1, 2), dream.progress(player));
+
+        clock.advance(DUE_TICKS);                       // its timer: visit 2 of 2
+        assertEquals(2, teleports);
         assertEquals(new VisitProgress(2, 2), dream.progress(player));
 
-        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);                       // then it ends
         assertEquals(Set.of(0), completedWaves.completedBy(playerId));
     }
 }

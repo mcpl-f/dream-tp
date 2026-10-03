@@ -141,7 +141,7 @@ class PointVisitRepositoryTest {
         repository.recordVisit(playerId, church, VisitReason.TIMER, dream);
         sessions.end(playerId);
         long secondDream = sessions.start(new DreamSession(playerId, origin));
-        repository.recordVisit(playerId, bridge, VisitReason.RESUME, secondDream);
+        repository.recordVisit(playerId, bridge, VisitReason.TIMER, secondDream);
 
         assertEquals(Set.of(bridge), repository.visitedPointIds(secondDream));
         assertEquals(List.of(bridge), recentPointIds(secondDream, 10));

@@ -411,7 +411,7 @@ class DreamLoopScenarioTest {
      *   its timer runs out             -> visit: timer
      *   a protected interaction        -> visit: interaction
      * player starts it by a bed bounce -> visit: manual_entry_bed
-     * player rejoins a saved dream     -> visit: resume
+     * player rejoins a saved dream     -> nothing at once; the next visit says what triggered it (timer here)
      */
 
     @Test
@@ -436,16 +436,18 @@ class DreamLoopScenarioTest {
     }
 
     @Test
-    void theFirstVisitOfAResumedDreamIsLabelledResume() throws SQLException {
+    void theFirstVisitAfterRejoiningIsLabelledByWhatTriggeredIt() throws SQLException {
         DreamCoordinator beforeRestart = directCoordinator();
         DreamSchedule oldSchedule = lastSchedule;
         beforeRestart.beginOrContinue(player);
         oldSchedule.cancelAll();
         beforeRestart.shutdown();
+        DreamCoordinator afterRestart = directCoordinator();
 
-        directCoordinator().beginOrContinue(player);
+        afterRestart.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
 
-        assertEquals(List.of("join_eligibility", "resume"), VisitLog.reasons(connection, playerId));
+        assertEquals(List.of("join_eligibility", "timer"), VisitLog.reasons(connection, playerId));
     }
 
     // ---- point-selection: random-order and ensure-last-points-uniq ----
@@ -566,7 +568,7 @@ class DreamLoopScenarioTest {
     }
 
     @Test
-    void rejoinContinuesTheSavedDreamWithFreshStateAndTheOriginalPosition() throws SQLException {
+    void rejoinResumesTheSavedDreamWithoutTeleportingAndKeepsGoingOnAFreshTimer() throws SQLException {
         DreamCoordinator beforeRestart = directCoordinator();
         DreamSchedule oldSchedule = lastSchedule;
         beforeRestart.beginOrContinue(player);
@@ -580,11 +582,19 @@ class DreamLoopScenarioTest {
 
         afterRestart.beginOrContinue(player);
 
+        assertEquals(1, teleports.size(), "resuming teleports nobody: the player is where they were");
+        assertTrue(afterRestart.isActive(player));
+        assertEquals(1, clock.pending(), "only the regular timer is running");
+        clock.advance(DUE_TICKS - 1);
+        assertEquals(1, teleports.size(), "the next teleport waits for the whole interval and countdown");
+
+        clock.advance(1);
+
         assertEquals(2, teleports.size());
         assertEquals(2, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
         assertEquals(2, visitCounts().size(), "finite selection must not repeat the already visited point");
         assertEquals(firstOrigin, sessions.findActive(playerId).orElseThrow().getOriginal());
-        clock.advance(DUE_TICKS);                       // and it keeps going on a fresh schedule
+        clock.advance(DUE_TICKS);                       // and it keeps going on the regular schedule
         assertEquals(3, teleports.size());
     }
 

@@ -104,14 +104,15 @@ public final class DreamCoordinator {
     }
 
     /**
-     * A joining player counts down to the dream they left unfinished (it resumes even if they would no
-     * longer qualify); otherwise they wait for the next newcomer wave, if any is left; otherwise they count
-     * down to a new dream if any join-time eligibility ({@code first-join}, {@code playtime}) holds.
+     * A joining player carries on with the dream they left unfinished (it resumes even if they would no longer
+     * qualify) - nothing is teleported, the regular timer starts; otherwise they wait for the next newcomer wave,
+     * if any is left; otherwise they count down to a new dream if any join-time eligibility
+     * ({@code first-join}, {@code playtime}) holds.
      */
     public void onJoin(Player player) {
         Optional<DreamSession> saved = savedDream(player);
         if (saved.isPresent()) {
-            schedule.initialCountdown(player, progressOf(saved.get()), () -> beginLogged(player, false));
+            resume(player, saved.get());
         } else if (waves.isEnabled() && awaitNextWaveLogged(player)) {
             return;
         } else if (eligibility.stream().anyMatch(strategy -> strategy.isEligible(player))) {
@@ -153,9 +154,10 @@ public final class DreamCoordinator {
     }
 
     /**
-     * Resumes the player's saved dream or starts a new one (capturing the return position), then moves
-     * to the next point. A new dream is not persisted until that first teleport arrives. With newcomer
-     * waves, a new dream is the first due wave not completed yet - and none is started if no wave is due.
+     * Starts a new dream now (capturing the return position) and moves to its first point; a live dream is moved
+     * on, and a saved one is resumed (which teleports nothing). A new dream is not persisted until that first
+     * teleport arrives. With newcomer waves, a new dream is the first due wave not completed yet - and none is
+     * started if no wave is due.
      */
     public void beginOrContinue(Player player) throws SQLException {
         begin(player, false);
@@ -166,7 +168,12 @@ public final class DreamCoordinator {
         DreamSession session = activeSessions.get(playerId);
         VisitReason cause = VisitReason.TIMER;      // an already live dream is simply moved on
         if (session == null) {
-            session = resumeOrStart(player, manual);
+            Optional<DreamSession> saved = sessions.findActive(playerId);
+            if (saved.isPresent()) {
+                resume(player, saved.get());
+                return;
+            }
+            session = startNew(player, manual);
             if (session == null) {
                 return;
             }
@@ -176,24 +183,35 @@ public final class DreamCoordinator {
         nextPoint(player, session, cause);
     }
 
-    // Why this dream's first teleport happens: a saved dream is always committed, a brand-new one is not.
-    private VisitReason entryReason(DreamSession session, boolean manual) {
-        if (session.isCommitted()) {
-            return VisitReason.RESUME;
+    /**
+     * The player is back in a dream they left unfinished: it carries on where it was. Nothing is teleported - the
+     * regular interval and countdown start, as after an arrival. The dream's last point (read from its visits) makes
+     * them a sleeper others can join at once, and their first transition is still an entry: it joins a sleeping
+     * player if there is one.
+     */
+    private void resume(Player player, DreamSession session) {
+        activeSessions.put(player.getUniqueId(), session);
+        if (session.getLastPointId() == null && session.getId() != null) {
+            try {
+                visits.recentVisits(session.getId(), 1).stream().findFirst()
+                        .ifPresent(visit -> session.setLastPointId(visit.pointId()));
+            } catch (SQLException e) {
+                logger.warning("DreamTP could not read " + player.getName() + "'s last point: " + e.getMessage());
+            }
         }
+        schedule.reset(player, progressOf(session), () -> nextPointLogged(player, VisitReason.TIMER));
+    }
+
+    // Why a new dream's first teleport happens.
+    private VisitReason entryReason(DreamSession session, boolean manual) {
         if (manual) {
             return VisitReason.MANUAL_ENTRY_BED;
         }
         return session.getNewcomerWaveIndex() != null ? VisitReason.PLANNED_WAVE : VisitReason.JOIN_ELIGIBILITY;
     }
 
-    private DreamSession resumeOrStart(Player player, boolean manual) throws SQLException {
+    private DreamSession startNew(Player player, boolean manual) throws SQLException {
         UUID playerId = player.getUniqueId();
-        Optional<DreamSession> saved = sessions.findActive(playerId);
-        if (saved.isPresent()) {
-            return saved.get();
-        }
-
         OriginalPosition origin = capture(player.getLocation());
         if (manual || !waves.isEnabled()) {
             return new DreamSession(playerId, origin);
@@ -372,7 +390,7 @@ public final class DreamCoordinator {
      * suitable was found and the caller does its ordinary point selection.
      */
     private boolean sharedTransition(DreamContext context, VisitReason cause) throws SQLException {
-        if (context.session().getLastPointId() == null) {
+        if (context.session().isEntering()) {
             return joinSleeper(context, shared.joinTarget(context, sleepers()), VisitReason.SHARED_DREAM_JOIN);
         }
         SharedDreamsSettings settings = shared.getSettings();
@@ -501,6 +519,7 @@ public final class DreamCoordinator {
             session.recordArrival();
             session.setLastPointId(point.getId());
             session.setLastArrivalMillis(System.currentTimeMillis());
+            session.finishEntering();
         } catch (SQLException e) {
             logger.warning("DreamTP failed to save progress for " + player.getName() + ": " + e.getMessage());
         }

@@ -51,6 +51,17 @@ public final class DreamSession {
     @Setter
     private volatile Long lastPointId;
 
+    /**
+     * In-memory only: true until this live session has arrived anywhere - a new dream, or one just resumed after a
+     * rejoin. Its first teleport is an entry (it may join a sleeping player).
+     */
+    @Getter
+    private volatile boolean entering = true;
+
+    public void finishEntering() {
+        entering = false;
+    }
+
     /** In-memory only: when the player last arrived at a point (0 before the first arrival). */
     @Getter
     @Setter

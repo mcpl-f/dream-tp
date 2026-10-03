@@ -12,8 +12,6 @@ public enum VisitReason {
     MANUAL_ENTRY_BED,
     /** First visit of a dream started on join because the player is eligible (first-join / playtime). */
     JOIN_ELIGIBILITY,
-    /** First visit after the player rejoined and resumed a saved dream. */
-    RESUME,
     /** The regular timer ran out. */
     TIMER,
     /** A protected interaction sent the player on. */

@@ -45,7 +45,7 @@ me/fulcanelly/dreamtp/
 			CountdownPresenter.java           # renders "N seconds left" as chat or title (+chat)
 			DreamMessageService.java          # countdown + random "it was just a dream" line
 		listeners/
-			PlayerJoinListener.java           # join -> countdown -> start or resume the dream   [done]
+			PlayerJoinListener.java           # join -> countdown -> start a new dream, or resume a saved one at once   [done]
 			PlayerQuitListener.java           # quit -> drop live work, keep durable dream
 			DreamInteractionListener.java     # cancel protected interaction, interrupt line, immediate next point
 			InteractionPolicy.java            # which interactions trigger (doors/buttons/levers allowed)
@@ -77,7 +77,7 @@ Everything above compiles (`mvn compile`); selection, end conditions, exit strat
 PlayerJoinEvent
 	-> not eligible (already played >= max-playtime-hours): do nothing
 	-> eligible (or has a saved dream from an earlier quit): countdown, then DreamCoordinator.beginOrContinue
-			-> saved dream: resume it (original position kept); else new dream capturing the current location
+			-> saved dream: resume it, no teleport, the regular timer starts (original position kept); else new dream capturing the current location
 			-> a new dream is persisted only once its first teleport arrives (failed first teleport: nothing left behind)
 			-> an end condition (playtime, if configured) matched -> exit strategy; else PointSelectionStrategy picks a point
 			   (EXHAUSTED -> exit strategy: the natural finite completion)

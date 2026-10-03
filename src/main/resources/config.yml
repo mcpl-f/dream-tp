@@ -2,7 +2,8 @@
 default-locale: ru
 
 # Who gets dream-teleported. A list: any listed way is enough.
-# On join: a dream left unfinished resumes; otherwise the next wave is awaited; otherwise first-join/playtime decide.
+# On join: a dream left unfinished resumes (nobody is teleported, its regular timer starts); otherwise the next wave is
+# awaited; otherwise first-join/playtime decide.
 eligibility: # renadme to start (?) / and mode -> conditions (?)
   mode:
     - playtime-waves      # scheduled short dreams as playtime grows (see newcomer.waves below)
@@ -78,7 +79,7 @@ teleport:
     sound: ENTITY_ENDERMAN_TELEPORT
 
 schedule:
-  # Countdown shown after joining, before the very first teleport.
+  # Countdown shown after joining, before the very first teleport of a NEW dream (a resumed dream has none).
   first-enter-delay-seconds: 3
   # Time spent at a point before the next-teleport countdown starts (restarts after every arrival).
   next-point-interval-seconds: 30
