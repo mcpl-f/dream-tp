@@ -2,15 +2,13 @@
 default-locale: ru
 
 # Who gets dream-teleported. A list: any listed way is enough.
-#   first-join        only brand-new joins
-#   playtime          anyone below max-playtime-hours of total playtime (checked on join)
-#   playtime-waves    scheduled short dreams as playtime grows (see newcomer.waves below)
-#   bed-bounces-entry the player enters on their own by bouncing on a bed (see bed-bounces below)
 # On join: a dream left unfinished resumes; otherwise the next wave is awaited; otherwise first-join/playtime decide.
 eligibility:
   mode:
-    - playtime-waves  # first-join | playtime | playtime-waves | bed-bounces-entry
-    - playtime # first-join | playtime | playtime-waves | bed-bounces-entry
+    - playtime-waves      # scheduled short dreams as playtime grows (see newcomer.waves below)
+    - playtime            # everyone below max-playtime-hours of total playtime, checked on join
+    # - first-join        # only players joining the server for the very first time
+    # - bed-bounces-entry # the player enters on their own by bouncing on a bed (see bed-bounces below)
   max-playtime-hours: 2
 
 # Bed-bounce entry (needs bed-bounces-entry in eligibility.mode): count quick bounces on the same bed, each
