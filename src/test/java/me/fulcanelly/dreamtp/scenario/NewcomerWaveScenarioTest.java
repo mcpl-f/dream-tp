@@ -218,6 +218,28 @@ class NewcomerWaveScenarioTest {
         assertEquals(List.of("planned_wave", "timer"), VisitLog.reasons(connection, playerId));
     }
 
+    /*
+     * wave starts on join -> visit 1 -> the player leaves (bed bounces)
+     *    -> the wave counts as completed and is not started again; the next one waits for its playtime
+     */
+
+    @Test
+    void leavingAWaveEarlyCompletesItAndTheNextOneWaitsForItsPlaytime() throws SQLException {
+        dream.onJoin(player);                           // intro, visit 1 of 2
+        dream.leave(player);
+        clock.advance(1);
+
+        verify(exit, times(1)).finish(any(DreamContext.class));
+        assertFalse(dream.isActive(player));
+        assertEquals(Set.of(0), completedWaves.completedBy(playerId));
+
+        clock.advance(SECOND_WAVE_TICKS - clock.now() - 1);
+        assertEquals(1, teleports, "the intro must not start over");
+        clock.advance(1);
+        assertEquals(2, teleports);
+        assertEquals(1, activeWave());
+    }
+
     @Test
     void reconnectingMidWaveResumesItWithTheVisitsAlreadyDone() throws SQLException {
         dream.onJoin(player);                           // intro, visit 1 of 2

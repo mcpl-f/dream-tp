@@ -29,13 +29,13 @@ import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
  * bounce on bed A: the player drops onto the bed, then is thrown up again
  *
  * bounce A -> bounce A -> bounce A -> manual Dream (3 bounces, at most 1000ms apart)
+ *                                      ... or, if the player already has a Dream: they leave it
  *
  * nothing happens when:
  *   the pause between bounces is too long
  *   OR the bounces are on different beds
  *   OR the player lands on the floor in between
  *   OR the player just jumps off the bed (up only)
- *   OR the player already has a Dream
  */
 class BedBounceListenerTest {
 
@@ -204,15 +204,32 @@ class BedBounceListenerTest {
     }
 
     @Test
-    void bouncesDuringADreamAreIgnored() {
+    void threeQuickBouncesDuringADreamLeaveItInsteadOfStartingAnother() {
         Block bed = bedBlock(10, false);
         when(coordinator.isActive(player)).thenReturn(true);
 
         bounceOn(bed);
         bounceOn(bed);
+        verify(coordinator, never()).leave(player);
         bounceOn(bed);
 
+        verify(coordinator).leave(player);
         verify(coordinator, never()).beginManual(player);
+    }
+
+    @Test
+    void leavingNeedsTheSameConditionAsEntering() {
+        Block bedA = bedBlock(10, false);
+        Block bedB = bedBlock(14, false);
+        when(coordinator.isActive(player)).thenReturn(true);
+
+        bounceOn(bedA);
+        bounceOn(bedA);
+        bounceOn(bedB);                     // another bed: the count starts over
+        clock.addAndGet(5_000);
+        bounceOn(bedB);                     // too long a pause: again
+
+        verify(coordinator, never()).leave(player);
     }
 
     @Test

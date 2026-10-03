@@ -826,6 +826,13 @@ class DreamCoordinatorTest {
     }
 
     @Test
+    void leavingIsIgnoredWithoutALiveDream() throws SQLException {
+        coordinator(selection).leave(player);
+
+        verify(schedule, never()).triggerNow(any(), any());
+    }
+
+    @Test
     void manualEntryIsIgnoredWhileADreamIsSaved() throws SQLException {
         saveDream();
 

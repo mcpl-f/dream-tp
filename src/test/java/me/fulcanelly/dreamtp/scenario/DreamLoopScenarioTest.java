@@ -549,6 +549,46 @@ class DreamLoopScenarioTest {
         assertFalse(dream.isActive(player));
     }
 
+    // ---- leaving by bed ----
+
+    /*
+     * dream running (arrived at a point, timer counting)
+     *   the player leaves (bed bounces) -> next tick: exit action, dream ended for good, nothing left scheduled
+     * hops still on their way
+     *   the player leaves               -> the rest of the hops never happen; nothing was reached, nothing stored
+     */
+
+    @Test
+    void leavingEndsTheDreamOnTheNextTickAndStopsEverythingPending() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);                  // arrived at the first point; timer running
+
+        dream.leave(player);
+        assertTrue(dream.isActive(player), "not inside the event that asked for it, but on the next tick");
+        clock.advance(1);
+
+        verify(exit, times(1)).finish(any(DreamContext.class));
+        assertFalse(dream.isActive(player));
+        assertTrue(sessions.findActive(playerId).isEmpty());
+        assertEquals(0, clock.pending());
+        clock.advance(3 * DUE_TICKS);
+        assertEquals(1, teleports.size(), "the old timer must not move a player who left");
+    }
+
+    @Test
+    void leavingBetweenHopsDropsTheRestOfTheSequence() throws SQLException {
+        DreamCoordinator dream = coordinator(twoHopStrategy());
+        dream.beginOrContinue(player);                  // first hop done, two more pending
+
+        dream.leave(player);
+        clock.advance(200);
+
+        assertEquals(1, teleports.size());
+        assertFalse(dream.isActive(player));
+        assertTrue(visitCounts().isEmpty());
+        assertEquals(0, clock.pending());
+    }
+
     // ---- quit / rejoin ----
 
     @Test

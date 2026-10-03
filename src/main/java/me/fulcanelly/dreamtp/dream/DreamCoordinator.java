@@ -131,6 +131,24 @@ public final class DreamCoordinator {
         }
     }
 
+    /**
+     * A voluntary exit (the bed-bounce ritual again, during a dream): ends the player's dream on the next tick like
+     * any other end - exit action, durable end, a newcomer wave stored as completed. Ignored without a live dream.
+     */
+    public void leave(Player player) {
+        if (isActive(player)) {
+            schedule.triggerNow(player, () -> endLogged(player));
+        }
+    }
+
+    private void endLogged(Player player) {
+        try {
+            endSession(player);
+        } catch (SQLException e) {
+            logger.warning("DreamTP failed to end the dream of " + player.getName() + ": " + e.getMessage());
+        }
+    }
+
     // A failed lookup counts as "no saved dream": the player is then judged by eligibility alone.
     private Optional<DreamSession> savedDream(Player player) {
         DreamSession live = activeSessions.get(player.getUniqueId());

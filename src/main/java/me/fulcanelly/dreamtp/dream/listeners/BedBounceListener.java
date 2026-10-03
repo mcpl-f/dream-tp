@@ -20,7 +20,8 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
- * Turns movement into bed bounces for {@link BedBounceRitual}; a completed ritual starts a manual dream.
+ * Turns movement into bed bounces for {@link BedBounceRitual}; a completed ritual starts a manual dream, or, for a
+ * player who is already in a dream, leaves it.
  * Bukkit has no bounce event, so a bounce is read from the movement itself: a downward step followed at once
  * by an upward one, with the player's feet at the top of a bed.
  *
@@ -79,13 +80,17 @@ public final class BedBounceListener implements Listener {
         UUID playerId = player.getUniqueId();
         BedBounceRitual.Bed bed = bedUnder(feet);
 
-        if (bed == null || coordinator.isActive(player)) {
+        if (bed == null) {
             ritual.reset(playerId);
             return;
         }
 
         if (ritual.bounce(playerId, bed, now)) {
-            coordinator.beginManual(player);
+            if (coordinator.isActive(player)) {
+                coordinator.leave(player);
+            } else {
+                coordinator.beginManual(player);
+            }
         }
     }
 

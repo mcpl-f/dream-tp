@@ -15,6 +15,7 @@ eligibility: # renadme to start (?) / and mode -> conditions (?)
 # Bed-bounce entry (needs bed-bounces-entry in eligibility.mode): count quick bounces on the same bed, each
 # at most max-gap-millis after the previous one, start a manual dream. A longer pause, another bed or landing
 # elsewhere starts the count over. A manual dream starts at once (no countdown) and is never a newcomer wave.
+# The same bounces during a dream leave it (the exit-mode applies; a newcomer wave counts as completed).
 bed-bounces:
   enabled: true
   count: 3
