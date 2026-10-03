@@ -29,8 +29,8 @@ me/fulcanelly/dreamtp/
 			PlaytimeEligibilityStrategy.java   # total playtime < max-playtime-hours    [done, tested]
 		selection/
 			PointSelectionStrategy.java       # picks next point or EXHAUSTED (from point-selection.mode)
-			FiniteRandomPointSelectionStrategy.java  # random, not yet visited in this dream, then EXHAUSTED   [done, tested]
-			CyclicRandomPointSelectionStrategy.java  # random forever, no immediate repeat  [done, tested]
+			FinitePointSelectionStrategy.java  # not yet visited in this dream (random or registration order), then EXHAUSTED   [done, tested]
+			CyclicPointSelectionStrategy.java  # forever: random avoiding the last N visits, or in order, wrapping  [done, tested]
 		end/
 			DreamEndCondition.java            # reasons to end independent of selection
 			PlaytimeEndCondition.java         # end.mode: playtime                          [done, tested]

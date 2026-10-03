@@ -30,7 +30,11 @@ public record DreamTpConfig(
     /** The bed-bounce ritual: {@code count} bounces on one bed, each at most {@code maxGapMillis} after the previous. */
     public record BedBouncesSettings(boolean enabled, int count, long maxGapMillis) {}
 
-    public record PointSelectionSettings(Mode mode) {
+    /**
+     * {@code randomOrder}: random points, or registration order. {@code ensureLastPointsUniq}: with cyclic selection in
+     * random order, the next point is none of the dream's last N visits (0 = no limit).
+     */
+    public record PointSelectionSettings(Mode mode, boolean randomOrder, int ensureLastPointsUniq) {
         public enum Mode { FINITE, CYCLIC }
     }
 

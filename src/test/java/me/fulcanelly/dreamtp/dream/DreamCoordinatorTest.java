@@ -46,7 +46,7 @@ import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
-import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.FinitePointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionResult;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
@@ -168,7 +168,7 @@ class DreamCoordinatorTest {
     @Test
     void zeroRegisteredPointsEndsTheDreamWithoutTeleportingOrCrashing() throws SQLException {
         when(points.findAll()).thenReturn(List.of());
-        DreamCoordinator coordinator = coordinator(new FiniteRandomPointSelectionStrategy(new Random(1)));
+        DreamCoordinator coordinator = coordinator(new FinitePointSelectionStrategy(true, new Random(1)));
 
         coordinator.beginOrContinue(player);
 

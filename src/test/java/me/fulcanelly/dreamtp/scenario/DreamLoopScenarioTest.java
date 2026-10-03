@@ -50,7 +50,9 @@ import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
-import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.CyclicPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.FinitePointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
@@ -138,8 +140,12 @@ class DreamLoopScenarioTest {
         return coordinator(teleport, 0);
     }
 
-    /** {@code maxVisits}: the global visit limit of {@code finish.mode} (0 = none); selection is finite. */
+    /** {@code maxVisits}: the global visit limit of {@code finish.mode} (0 = none); selection is finite, random. */
     private DreamCoordinator coordinator(TeleportStrategy teleport, int maxVisits) {
+        return coordinator(teleport, maxVisits, new FinitePointSelectionStrategy(true, new Random(11)));
+    }
+
+    private DreamCoordinator coordinator(TeleportStrategy teleport, int maxVisits, PointSelectionStrategy selection) {
         ScheduleSettings settings = new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT);
         NewcomerWaves noWaves = new NewcomerWaves(new NewcomerSettings(List.of()));
         VisitLimitEndCondition visitLimit = new VisitLimitEndCondition(noWaves, maxVisits, true);
@@ -148,7 +154,7 @@ class DreamLoopScenarioTest {
                 new NewcomerWaveRepository(connection),
                 noWaves,
                 List.of(),
-                new FiniteRandomPointSelectionStrategy(new Random(11)),
+                selection,
                 new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
                 List.of(visitLimit), visitLimit, exit, teleport,
                 lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),
@@ -440,6 +446,45 @@ class DreamLoopScenarioTest {
         directCoordinator().beginOrContinue(player);
 
         assertEquals(List.of("join_eligibility", "resume"), VisitLog.reasons(connection, playerId));
+    }
+
+    // ---- point-selection: random-order and ensure-last-points-uniq ----
+
+    /*
+     * finite, random-order: false         -> the points come in registration order: 1, 2, 3 (then the dream ends)
+     * cyclic, ensure-last-points-uniq: 2  -> every point differs from the two before it (3 points: a strict round)
+     *                                        - the last visits are read from this dream's events, not kept in memory
+     */
+
+    @Test
+    void finiteInOrderVisitsThePointsInRegistrationOrder() throws SQLException {
+        DreamCoordinator dream = coordinator(
+                new DirectTeleportStrategy(mock(TeleportEffects.class)), 0, new FinitePointSelectionStrategy(false));
+
+        dream.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);
+
+        assertEquals(List.of(100.0, 200.0, 300.0), teleports.stream().map(Location::getX).toList());
+    }
+
+    @Test
+    void cyclicAvoidsTheDreamsLastTwoVisitsReadFromItsEvents() throws SQLException {
+        DreamCoordinator dream = coordinator(
+                new DirectTeleportStrategy(mock(TeleportEffects.class)), 0,
+                new CyclicPointSelectionStrategy(true, 2, new Random(5)));
+
+        dream.beginOrContinue(player);
+        for (int i = 0; i < 12; i++) {
+            clock.advance(DUE_TICKS);
+        }
+
+        List<Double> x = teleports.stream().map(Location::getX).toList();
+        assertEquals(13, x.size());
+        for (int i = 2; i < x.size(); i++) {
+            assertTrue(!x.get(i).equals(x.get(i - 1)) && !x.get(i).equals(x.get(i - 2)),
+                    "visit " + i + " repeated one of the last two: " + x);
+        }
     }
 
     // ---- global visit limit (finish.mode: max-visits) ----

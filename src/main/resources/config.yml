@@ -3,29 +3,48 @@ default-locale: ru
 
 # Who gets dream-teleported. A list: any listed way is enough.
 # On join: a dream left unfinished resumes; otherwise the next wave is awaited; otherwise first-join/playtime decide.
-eligibility:
+eligibility: # renadme to start (?) / and mode -> conditions (?)
   mode:
     - playtime-waves      # scheduled short dreams as playtime grows (see newcomer.waves below)
-    - playtime            # everyone below max-playtime-hours of total playtime, checked on join
+    # - playtime            # everyone below max-playtime-hours of total playtime, checked on join
     # - first-join        # only players joining the server for the very first time
-    # - bed-bounces-entry # the player enters on their own by bouncing on a bed (see bed-bounces below)
+    - bed-bounces-entry # the player enters on their own by bouncing on a bed (see bed-bounces below)
   max-playtime-hours: 2
 
 # Bed-bounce entry (needs bed-bounces-entry in eligibility.mode): count quick bounces on the same bed, each
 # at most max-gap-millis after the previous one, start a manual dream. A longer pause, another bed or landing
-# elsewhere starts the count over. A manual dream is never a newcomer wave.
+# elsewhere starts the count over. A manual dream starts at once (no countdown) and is never a newcomer wave.
 bed-bounces:
   enabled: true
   count: 3
   max-gap-millis: 1200
 
-# How the next showcase point is picked: finite = every point at most once, cyclic = loop through them again.
+# How the next showcase point is picked.
 point-selection:
-  mode: finite # finite | cyclic
+  mode: cyclic
+  # ^ finite = every point at most once per dream (a new dream can visit them all again), then the dream ends
+  #   cyclic = never runs out: the points keep coming round and may repeat
 
-# What finishes a dream: the player has seen every point, or has played long enough.
+  random-order: true
+  # ^ true  = the next point is random
+  #   false = the points come in the order they were registered (finite: the first one not visited yet;
+  #           cyclic: the one after the last, wrapping around)
+
+  ensure-last-points-uniq: 2
+  # ^ cyclic with random-order: true: the next point is none of the dream's last N visits (0 = no limit).
+  #   1 = just not the same point twice in a row. If that cannot be kept (N is more than the points allow),
+  #   as many of the last visits as possible are avoided. Finite never repeats a point anyway.
+
+# What finishes a dream: a list, any listed condition ends it. Having seen every point (points-exhausted) always does.
+#   playtime       - the player has played longer than max-playtime-hours
+#   max-visits: N  - the dream has had N visits; every chat line of it then starts with "(visit/N)" like a wave's.
+#                    For every dream that is not a newcomer wave (they have their own visits). With
+#                    point-selection.mode: finite the shown N is never more than the number of points.
 finish:
-  mode: points-exhausted # points-exhausted | playtime
+  mode:
+    - points-exhausted
+    # - playtime
+    - max-visits: 5
   max-playtime-hours: 2
 
   # Where the player ends up when the dream finishes: back where they were, or at the last point.
@@ -42,8 +61,8 @@ newcomer:
       visits: 3
     - at-playtime: 3m
       visits: 3
-    - at-playtime: 10m
-      visits: 3
+    # - at-playtime: 10m
+    #   visits: 3
 
 teleport:
   mode: hop # direct | hop
@@ -83,7 +102,7 @@ interaction:
     levers: true
 
   # Adventure mode cancels block breaking itself, so also react to an arm swing that came with no other interaction.
-  adventure-arm-swing-fallback: false
+  adventure-arm-swing-fallback: true
 
 # Shared dreams: behaviour between online players who are in a Dream right now. Every player keeps their own
 # dream (own visits, end and exit); nothing shared is stored.

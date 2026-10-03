@@ -33,8 +33,8 @@ import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
-import me.fulcanelly.dreamtp.dream.selection.CyclicRandomPointSelectionStrategy;
-import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.CyclicPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.FinitePointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.LocalDatabase;
@@ -153,8 +153,8 @@ public final class DreamTpBootstrap {
 
     private PointSelectionStrategy selectionStrategy(PointSelectionSettings settings) {
         return switch (settings.mode()) {
-            case FINITE -> new FiniteRandomPointSelectionStrategy();
-            case CYCLIC -> new CyclicRandomPointSelectionStrategy();
+            case FINITE -> new FinitePointSelectionStrategy(settings.randomOrder());
+            case CYCLIC -> new CyclicPointSelectionStrategy(settings.randomOrder(), settings.ensureLastPointsUniq());
         };
     }
 

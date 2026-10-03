@@ -43,7 +43,7 @@ import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
-import me.fulcanelly.dreamtp.dream.selection.CyclicRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.selection.CyclicPointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
@@ -113,7 +113,7 @@ class NewcomerWaveScenarioTest {
                 new NewcomerSettings.Wave(0, 2), new NewcomerSettings.Wave(180, 2))));
         dream = new DreamCoordinator(
                 sessions, points, visits, completedWaves, waves, List.of(),
-                new CyclicRandomPointSelectionStrategy(new Random(5)),
+                new CyclicPointSelectionStrategy(true, 1, new Random(5)),
                 new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
                 List.of(new VisitLimitEndCondition(waves, 0, false)), new VisitLimitEndCondition(waves, 0, false), exit,
                 new DirectTeleportStrategy(mock(TeleportEffects.class)),

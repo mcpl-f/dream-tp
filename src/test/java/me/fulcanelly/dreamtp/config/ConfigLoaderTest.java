@@ -86,6 +86,7 @@ class ConfigLoaderTest {
             "schedule.first-enter-delay-seconds,-1,at least 0",
             "schedule.countdown-seconds,-1,at least 0",
             "shared-dreams.recent-point-window,0,at least 1",
+            "point-selection.ensure-last-points-uniq,-1,at least 0",
     })
     void rejectsOutOfRangeNumbers(String path, String value, String expectedProblem) {
         String message = message(nested(path, value));
@@ -184,6 +185,7 @@ class ConfigLoaderTest {
             "schedule.next-point-interval-seconds,1",
             "schedule.countdown-seconds,0",
             "shared-dreams.recent-point-window,1",
+            "point-selection.ensure-last-points-uniq,0",
     })
     void acceptsTheSmallestValidValueOfEveryNumericBoundary(String path, String value) {
         assertDoesNotThrow(() -> parse(nested(path, value)));
@@ -463,5 +465,33 @@ class ConfigLoaderTest {
     @Test
     void rejectsAnEmptyFinishModeList() {
         assertTrue(message("finish:\n  mode: []\n").contains("finish.mode: must list at least one mode"));
+    }
+
+    /*
+     * point-selection: absent                     -> random order, the last 1 visit avoided (as it always was)
+     * point-selection: { mode: cyclic, random-order: false, ensure-last-points-uniq: 3 }  -> each key from its own place
+     */
+
+    @Test
+    void pointSelectionDefaultsKeepTheOldBehaviour() {
+        var selection = parse("").pointSelection();
+
+        assertEquals(DreamTpConfig.PointSelectionSettings.Mode.FINITE, selection.mode());
+        assertTrue(selection.randomOrder());
+        assertEquals(1, selection.ensureLastPointsUniq());
+    }
+
+    @Test
+    void pointSelectionOptionsAreReadFromTheirOwnKeys() {
+        var selection = parse("""
+                point-selection:
+                  mode: cyclic
+                  random-order: false
+                  ensure-last-points-uniq: 3
+                """).pointSelection();
+
+        assertEquals(DreamTpConfig.PointSelectionSettings.Mode.CYCLIC, selection.mode());
+        assertFalse(selection.randomOrder());
+        assertEquals(3, selection.ensureLastPointsUniq());
     }
 }

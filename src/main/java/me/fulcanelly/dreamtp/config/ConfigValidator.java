@@ -30,6 +30,8 @@ public final class ConfigValidator {
         atLeast(problems, "bed-bounces.count", bounces.count(), 1);
         atLeast(problems, "bed-bounces.max-gap-millis", bounces.maxGapMillis(), 1);
 
+        atLeast(problems, "point-selection.ensure-last-points-uniq", config.pointSelection().ensureLastPointsUniq(), 0);
+
         FinishSettings finish = config.finish();
         if (finish.modes().contains(FinishSettings.Mode.PLAYTIME)) {
             positive(problems, "finish.max-playtime-hours", finish.maxPlaytimeHours());

@@ -67,7 +67,9 @@ public final class ConfigLoader {
                         in.integer("bed-bounces.max-gap-millis", 1200)),
                 new PointSelectionSettings(
                         in.mode("point-selection.mode", PointSelectionSettings.Mode.class,
-                                PointSelectionSettings.Mode.FINITE)),
+                                PointSelectionSettings.Mode.FINITE),
+                        in.bool("point-selection.random-order", true),
+                        in.integer("point-selection.ensure-last-points-uniq", 1)),
                 new FinishSettings(
                         finishModes.modes(),
                         in.decimal("finish.max-playtime-hours", 2.0),

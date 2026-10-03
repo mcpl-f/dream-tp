@@ -9,6 +9,7 @@ import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
+import me.fulcanelly.dreamtp.dream.model.PointVisit;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
@@ -301,8 +302,7 @@ public final class DreamCoordinator {
             return;
         }
 
-        PointSelectionResult result = selection.select(new PointSelectionContext(
-                points.findAll(), visitedInThisDream(session), session.getLastPointId()));
+        PointSelectionResult result = selection.select(selectionContext(session, visitedInThisDream(session)));
         if (result.isExhausted()) {
             if (!session.isCommitted()) {
                 logger.warning("DreamTP did not start a dream for " + player.getName()
@@ -318,6 +318,22 @@ public final class DreamCoordinator {
             return;
         }
         startTeleport(player, session, destination.get(), cause);
+    }
+
+    private PointSelectionContext selectionContext(DreamSession session, Set<Long> visited) throws SQLException {
+        return new PointSelectionContext(points.findAll(), visited, recentPointIds(session));
+    }
+
+    // The latest visits of this dream, newest first, as many as the selection wants to look at.
+    private List<Long> recentPointIds(DreamSession session) throws SQLException {
+        int wanted = selection.recentPointsNeeded();
+        List<Long> recent = new ArrayList<>();
+        if (session.getId() != null && wanted > 0) {
+            for (PointVisit visit : visits.recentVisits(session.getId(), wanted)) {
+                recent.add(visit.pointId());
+            }
+        }
+        return recent;
     }
 
     // The points this dream has arrived at so far (a dream with no arrival yet has no id and no visits).
@@ -417,8 +433,8 @@ public final class DreamCoordinator {
         } else {
             othersReason = VisitReason.SHARED_DREAM_ALL;
             triggererReason = cause;
-            PointSelectionResult result = selection.select(new PointSelectionContext(
-                    points.findAll(), visitedBy(triggerer, sleepers), triggerer.session().getLastPointId()));
+            PointSelectionResult result = selection.select(
+                    selectionContext(triggerer.session(), visitedBy(triggerer, sleepers)));
             if (result.isExhausted()) {
                 endSession(triggerer.player());
                 return true;
