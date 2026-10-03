@@ -26,6 +26,7 @@ import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.model.VisitReason;
+import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
@@ -35,6 +36,7 @@ class SharedDreamsTest {
     private final OriginalPosition origin = new OriginalPosition("world", 0, 64, 0, 0f, 0f);
 
     private Connection connection;
+    private DreamSessionRepository sessions;
     private PointVisitRepository visits;
     private long castle;
     private long church;
@@ -45,6 +47,7 @@ class SharedDreamsTest {
     void setUp() throws SQLException {
         connection = DriverManager.getConnection("jdbc:sqlite::memory:");
         new MigrationRunner(connection).migrate();
+        sessions = new DreamSessionRepository(connection);
         visits = new PointVisitRepository(connection);
 
         var points = new ShowcasePointRepository(connection);
@@ -73,13 +76,23 @@ class SharedDreamsTest {
     /** A sleeping player who has arrived at each of the given points, in that order, at the given moment. */
     private DreamContext sleeper(long lastArrivalMillis, long... arrivedAt) throws SQLException {
         DreamSession session = new DreamSession(UUID.randomUUID(), origin);
-        for (long pointId : arrivedAt) {
-            visits.recordVisit(session.getPlayerId(), pointId, VisitReason.TIMER);
-            session.recordArrival();
-            session.setLastPointId(pointId);
+        if (arrivedAt.length > 0) {
+            arrive(session, arrivedAt);
         }
         session.setLastArrivalMillis(lastArrivalMillis);
         return new DreamContext(mock(Player.class), session);
+    }
+
+    // The first arrival makes the dream durable (it gets its id), as in the coordinator.
+    private void arrive(DreamSession session, long... points) throws SQLException {
+        for (long pointId : points) {
+            if (session.getId() == null) {
+                session.setId(sessions.start(session));
+            }
+            visits.recordVisit(session.getPlayerId(), pointId, VisitReason.TIMER, session.getId());
+            session.recordArrival();
+            session.setLastPointId(pointId);
+        }
     }
 
     /*
@@ -163,7 +176,7 @@ class SharedDreamsTest {
     }
 
     /*
-     * B's earlier dream:  castle, church, tower          (events in the log, but not this dream's)
+     * B's earlier dream:  castle, church, tower          (events in the log, but of another dream)
      * B's current dream:  bridge                          (1 arrival so far)
      *    window 3 -> B's recent = {bridge}, not {bridge, tower, church}
      */
@@ -171,13 +184,11 @@ class SharedDreamsTest {
     @Test
     void recentPointsNeverReachIntoAnEarlierDreamOfTheSamePlayer() throws SQLException {
         UUID playerId = UUID.randomUUID();
-        visits.recordVisit(playerId, castle, VisitReason.TIMER);
-        visits.recordVisit(playerId, church, VisitReason.TIMER);
-        visits.recordVisit(playerId, tower, VisitReason.TIMER);
+        DreamSession earlier = new DreamSession(playerId, origin);
+        arrive(earlier, castle, church, tower);
+        sessions.end(playerId);
         DreamSession current = new DreamSession(playerId, origin);
-        visits.recordVisit(playerId, bridge, VisitReason.TIMER);
-        current.recordArrival();
-        current.setLastPointId(bridge);
+        arrive(current, bridge);
         DreamContext b = new DreamContext(mock(Player.class), current);
         DreamContext a = sleeper(1_000, tower);               // would overlap with b's OLD dream only
 

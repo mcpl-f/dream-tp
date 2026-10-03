@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import org.bukkit.Location;
@@ -248,10 +250,33 @@ class DreamLoopScenarioTest {
 
         // Points sit at x = 100 / 200 / 300 and have ids 1 / 2 / 3.
         List<Long> arrivals = teleports.stream().map(destination -> (long) destination.getX() / 100).toList();
-        List<Long> newestFirst = visits.recentVisits(playerId, 10).stream().map(PointVisit::pointId).toList();
+        long dreamId = sessions.findActive(playerId).orElseThrow().getId();
+        List<Long> newestFirst = visits.recentVisits(dreamId, 10).stream().map(PointVisit::pointId).toList();
 
         assertEquals(3, arrivals.size());
         assertEquals(List.of(arrivals.get(2), arrivals.get(1), arrivals.get(0)), newestFirst);
+    }
+
+    /*
+     * dream 1 visits point a, b, c (finite: each once) -> nothing unseen is left -> it ends
+     * dream 2 starts later                             -> all three points are available to it again
+     */
+
+    @Test
+    void aNewDreamCanVisitEveryPointAgainAfterAnEarlierDreamVisitedThemAll() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);
+        assertFalse(dream.isActive(player), "the first dream visited everything and ended");
+        assertEquals(3, teleports.size());
+
+        dream.beginOrContinue(player);
+
+        assertEquals(4, teleports.size(), "the second dream was not stopped by the first one's history");
+        assertTrue(dream.isActive(player));
+        assertEquals(4, visitCounts().values().stream().mapToInt(Integer::intValue).sum());
     }
 
     @Test
@@ -260,9 +285,29 @@ class DreamLoopScenarioTest {
         points.removeByKey("point/b");
         points.removeByKey("point/c");
         DreamCoordinator dream = directCoordinator();
+        List<String> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                warnings.add(record.getMessage());
+            }
 
-        dream.beginOrContinue(player);
+            @Override
+            public void flush() {}
 
+            @Override
+            public void close() {}
+        };
+        Logger.getLogger("scenario").addHandler(handler);
+
+        try {
+            dream.beginOrContinue(player);
+        } finally {
+            Logger.getLogger("scenario").removeHandler(handler);
+        }
+
+        assertEquals(1, warnings.size(), "the admin is told in the console why nothing happened");
+        assertTrue(warnings.get(0).contains("did not start a dream for") && warnings.get(0).contains("no showcase point"));
         assertTrue(teleports.isEmpty());
         assertFalse(dream.isActive(player));
         assertTrue(sessions.findActive(playerId).isEmpty());

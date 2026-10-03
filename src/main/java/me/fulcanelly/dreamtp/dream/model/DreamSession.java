@@ -12,6 +12,11 @@ import java.util.UUID;
  */
 public final class DreamSession {
 
+    /** Row id in {@code dream_sessions}: null until the first arrival made this dream durable. Visit events point to it. */
+    @Getter
+    @Setter
+    private volatile Long id;
+
     @Getter
     private final UUID playerId;
 

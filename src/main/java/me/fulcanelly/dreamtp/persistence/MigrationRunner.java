@@ -42,6 +42,13 @@ public final class MigrationRunner {
             applyPointVisitReason();
             markApplied(4);
         }
+        if (!applied.contains(5)) {
+            dropLegacyPointVisits();
+            markApplied(5);
+        }
+        if (!applied.contains(6)) {
+            applyDreamSessionIds();
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -113,8 +120,8 @@ public final class MigrationRunner {
     }
 
     // One row per successful arrival. The old point_visits aggregate has no per-visit order or time, so it is
-    // not turned into made-up events: it stays untouched (no longer written) and its counts are added on read,
-    // while the ordered history starts with this migration.
+    // not turned into made-up events: the ordered history simply starts with this migration (the aggregate is
+    // dropped by a later one).
     private void applyPointVisitEvents() throws SQLException {
         execute("""
                 CREATE TABLE IF NOT EXISTS point_visit_events (
@@ -135,6 +142,62 @@ public final class MigrationRunner {
     // Debugging aid: what triggered the visit (a VisitReason, lower-case). Events from before this column say "unknown".
     private void applyPointVisitReason() throws SQLException {
         execute("ALTER TABLE point_visit_events ADD COLUMN reason TEXT NOT NULL DEFAULT 'unknown'");
+    }
+
+    // Every dream becomes its own row with an id (was: one row per player, overwritten by each new dream), and every
+    // visit event points to the dream it happened in. Existing rows are copied over, none is lost; events from before
+    // this have no dream. SQLite cannot change a primary key, so the table is rebuilt - all of it in one transaction,
+    // including the "applied" mark, so a failure leaves the database exactly as it was.
+    private void applyDreamSessionIds() throws SQLException {
+        connection.setAutoCommit(false);
+        try {
+            execute("ALTER TABLE dream_sessions RENAME TO dream_sessions_old");
+            execute("""
+                    CREATE TABLE dream_sessions (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      player_uuid TEXT NOT NULL,
+
+                      original_world TEXT NOT NULL,
+                      original_x REAL NOT NULL,
+                      original_y REAL NOT NULL,
+                      original_z REAL NOT NULL,
+                      original_yaw REAL NOT NULL,
+                      original_pitch REAL NOT NULL,
+
+                      active INTEGER NOT NULL DEFAULT 1,
+                      started_at INTEGER NOT NULL,
+                      newcomer_wave_index INTEGER,
+                      visits_done INTEGER NOT NULL DEFAULT 0
+                    )
+                    """);
+            execute("""
+                    INSERT INTO dream_sessions(
+                      player_uuid, original_world, original_x, original_y, original_z, original_yaw, original_pitch,
+                      active, started_at, newcomer_wave_index, visits_done
+                    ) SELECT
+                      player_uuid, original_world, original_x, original_y, original_z, original_yaw, original_pitch,
+                      active, started_at, newcomer_wave_index, visits_done
+                    FROM dream_sessions_old ORDER BY started_at
+                    """);
+            execute("DROP TABLE dream_sessions_old");
+            execute("CREATE UNIQUE INDEX one_active_dream_per_player ON dream_sessions(player_uuid) WHERE active = 1");
+
+            execute("ALTER TABLE point_visit_events ADD COLUMN dream_session_id INTEGER REFERENCES dream_sessions(id)");
+            execute("CREATE INDEX idx_point_visit_events_dream ON point_visit_events(dream_session_id, id)");
+
+            markApplied(6);
+            connection.commit();
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    // Nothing has written to the aggregate since point_visit_events replaced it, and nothing reads it any more.
+    private void dropLegacyPointVisits() throws SQLException {
+        execute("DROP TABLE IF EXISTS point_visits");
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

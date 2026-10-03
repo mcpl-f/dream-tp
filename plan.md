@@ -29,7 +29,7 @@ me/fulcanelly/dreamtp/
 			PlaytimeEligibilityStrategy.java   # total playtime < max-playtime-hours    [done, tested]
 		selection/
 			PointSelectionStrategy.java       # picks next point or EXHAUSTED (from point-selection.mode)
-			FiniteRandomPointSelectionStrategy.java  # random unseen only, then EXHAUSTED   [done, tested]
+			FiniteRandomPointSelectionStrategy.java  # random, not yet visited in this dream, then EXHAUSTED   [done, tested]
 			CyclicRandomPointSelectionStrategy.java  # random forever, no immediate repeat  [done, tested]
 		end/
 			DreamEndCondition.java            # reasons to end independent of selection
@@ -50,7 +50,7 @@ me/fulcanelly/dreamtp/
 			DreamInteractionListener.java     # cancel protected interaction, interrupt line, immediate next point
 			InteractionPolicy.java            # which interactions trigger (doors/buttons/levers allowed)
 		repository/
-			DreamSessionRepository.java       # durable active session + return position    [done]
+			DreamSessionRepository.java       # every dream is a row with an id (never deleted); the active one is updated  [done]
 			PointVisitRepository.java         # per-player visit event log: counts + recent visits [done]
 	point/
 		model/ShowcasePoint.java           # admin-registered location
@@ -66,7 +66,7 @@ me/fulcanelly/dreamtp/
 		SafeLocationFinder.java            # conservative safe spot near a point           [done, tested]
 	persistence/
 		LocalDatabase.java                 # sqlite connection
-		MigrationRunner.java               # showcase_points, point_visit_events (legacy point_visits kept), dream_sessions
+		MigrationRunner.java               # showcase_points, point_visit_events (legacy point_visits dropped), dream_sessions
 ```
 
 Everything above compiles (`mvn compile`); selection, end conditions, exit strategies and the coordinator flow have passing unit tests. What's marked a stub or left with an inline `TODO(open question, ...)` is blocked on a decision in [open-questions.md](open-questions.md), not on unclear mechanics.

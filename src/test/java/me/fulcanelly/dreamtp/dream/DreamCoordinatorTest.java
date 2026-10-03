@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -83,7 +82,6 @@ class DreamCoordinatorTest {
         when(world.getName()).thenReturn("world");
         when(server.getWorld("world")).thenReturn(world);
         when(points.findAll()).thenReturn(List.of(castle));
-        when(visits.visitCountsFor(id)).thenReturn(Map.of());
         when(teleport.teleport(any(), any(), any())).thenReturn(new TeleportSequence());
     }
 
@@ -91,6 +89,7 @@ class DreamCoordinatorTest {
     private DreamSession saveDream() throws SQLException {
         DreamSession saved = new DreamSession(player.getUniqueId(), new OriginalPosition("world", 1, 65, 2, 0f, 0f));
         saved.markCommitted();
+        saved.setId(7L);                                // as the repository gives a durable dream
         when(sessions.findActive(player.getUniqueId())).thenReturn(Optional.of(saved));
         return saved;
     }
@@ -183,7 +182,7 @@ class DreamCoordinatorTest {
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
         when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
             // The sequence is under way: nothing may be committed yet.
-            verify(visits, never()).recordVisit(any(), anyLong(), any());
+            verify(visits, never()).recordVisit(any(), anyLong(), any(), anyLong());
             Consumer<TeleportOutcome> onFinished = invocation.getArgument(2);
             onFinished.accept(TeleportOutcome.ARRIVED);
             return new TeleportSequence();
@@ -191,7 +190,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(visits).recordVisit(player.getUniqueId(), 1L, VisitReason.JOIN_ELIGIBILITY);
+        verify(visits).recordVisit(eq(player.getUniqueId()), eq(1L), eq(VisitReason.JOIN_ELIGIBILITY), anyLong());
     }
 
     @Test
@@ -205,7 +204,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(visits, never()).recordVisit(any(), anyLong(), any());
+        verify(visits, never()).recordVisit(any(), anyLong(), any(), anyLong());
     }
 
     @Test
@@ -370,7 +369,7 @@ class DreamCoordinatorTest {
 
         assertFalse(coordinator.isActive(player));
         verify(sessions, never()).start(any());
-        verify(visits, never()).recordVisit(any(), anyLong(), any());
+        verify(visits, never()).recordVisit(any(), anyLong(), any(), anyLong());
         verify(schedule, never()).reset(any(), any(), any());
     }
 
@@ -448,7 +447,7 @@ class DreamCoordinatorTest {
         coordinator.onQuit(player);
         callback.get().accept(TeleportOutcome.ARRIVED);
 
-        verify(visits, never()).recordVisit(any(), anyLong(), any());
+        verify(visits, never()).recordVisit(any(), anyLong(), any(), anyLong());
         verify(schedule, never()).reset(any(), any(), any());
     }
 
@@ -540,6 +539,7 @@ class DreamCoordinatorTest {
         DreamSession saved = new DreamSession(
                 player.getUniqueId(), new OriginalPosition("world", 1, 65, 2, 0f, 0f), waveIndex, visitsDone);
         saved.markCommitted();
+        saved.setId(7L);                                // as the repository gives a durable dream
         when(sessions.findActive(player.getUniqueId())).thenReturn(Optional.of(saved));
         return saved;
     }

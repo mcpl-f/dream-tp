@@ -288,8 +288,12 @@ public final class DreamCoordinator {
         }
 
         PointSelectionResult result = selection.select(new PointSelectionContext(
-                points.findAll(), visits.visitCountsFor(player.getUniqueId()).keySet(), session.getLastPointId()));
+                points.findAll(), visitedInThisDream(session), session.getLastPointId()));
         if (result.isExhausted()) {
+            if (!session.isCommitted()) {
+                logger.warning("DreamTP did not start a dream for " + player.getName()
+                        + ": there is no showcase point to send them to (none registered? see /dream add)");
+            }
             endSession(player);
             return;
         }
@@ -300,6 +304,11 @@ public final class DreamCoordinator {
             return;
         }
         startTeleport(player, session, destination.get(), cause);
+    }
+
+    // The points this dream has arrived at so far (a dream with no arrival yet has no id and no visits).
+    private Set<Long> visitedInThisDream(DreamSession session) throws SQLException {
+        return session.getId() == null ? Set.of() : visits.visitedPointIds(session.getId());
     }
 
     private boolean shouldEnd(DreamContext context) {
@@ -415,11 +424,11 @@ public final class DreamCoordinator {
     // Whose history decides the fresh point of an `all` transition: the triggerer's, or everyone's together.
     private Set<Long> visitedBy(DreamContext triggerer, List<DreamContext> sleepers) throws SQLException {
         if (shared.getSettings().allPointSelection() == SharedDreamsSettings.AllPointSelection.TRIGGERER) {
-            return visits.visitCountsFor(triggerer.session().getPlayerId()).keySet();
+            return visitedInThisDream(triggerer.session());
         }
         Set<Long> visited = new HashSet<>();
         for (DreamContext sleeper : sleepers) {
-            visited.addAll(visits.visitCountsFor(sleeper.session().getPlayerId()).keySet());
+            visited.addAll(visitedInThisDream(sleeper.session()));
         }
         return visited;
     }
@@ -450,10 +459,10 @@ public final class DreamCoordinator {
 
         try {
             if (!session.isCommitted()) {
-                sessions.start(session);
+                session.setId(sessions.start(session));
                 session.markCommitted();
             }
-            visits.recordVisit(session.getPlayerId(), point.getId(), reason);
+            visits.recordVisit(session.getPlayerId(), point.getId(), reason, session.getId());
             sessions.recordArrival(session.getPlayerId());
             session.recordArrival();
             session.setLastPointId(point.getId());

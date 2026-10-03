@@ -5,7 +5,7 @@ import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import java.util.List;
 import java.util.Random;
 
-/** Random unseen points only, never repeating; {@code EXHAUSTED} once every registered point was visited. */
+/** Random points not yet visited in this dream, never repeating; {@code EXHAUSTED} once every registered point was. */
 public final class FiniteRandomPointSelectionStrategy implements PointSelectionStrategy {
 
     private final Random random;

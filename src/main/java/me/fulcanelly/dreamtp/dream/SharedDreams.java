@@ -91,13 +91,14 @@ public final class SharedDreams {
         return candidates;
     }
 
-    // Only the current dream counts: a dream's visits are its first "visitsDone" arrivals, so a window larger
-    // than that would reach into earlier dreams of the same player (the event log has no dream id).
+    // Only the current dream counts (a dream with no arrival yet has no id and no visits).
     private Set<Long> recentPoints(DreamContext sleeper) throws SQLException {
-        int window = Math.min(settings.recentPointWindow(), sleeper.session().getVisitsDone());
         Set<Long> points = new HashSet<>();
-        for (PointVisit visit : visits.recentVisits(sleeper.session().getPlayerId(), window)) {
-            points.add(visit.pointId());
+        Long dreamId = sleeper.session().getId();
+        if (dreamId != null) {
+            for (PointVisit visit : visits.recentVisits(dreamId, settings.recentPointWindow())) {
+                points.add(visit.pointId());
+            }
         }
         return points;
     }

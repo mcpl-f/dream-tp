@@ -6,27 +6,35 @@ import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Durable record of who is mid-dream and where to send them back when it ends.
- * Live lookups go through {@code DreamCoordinator}'s in-memory state; this is read when a player (re)joins.
+ * Durable record of who is mid-dream and where to send them back when it ends. Every dream is its own row (visit
+ * events point to it) and stays forever; only the player's active one is ever updated, and an inactive row is a
+ * finished dream. Live lookups go through {@code DreamCoordinator}'s in-memory state; this is read when a player (re)joins.
  * */
 @RequiredArgsConstructor
 public final class DreamSessionRepository {
 
     private final Connection connection;
 
-    public synchronized void start(DreamSession session) throws SQLException {
+    /**
+     * Saves a new dream as its own row and returns its id. Dreams are never deleted or overwritten: an ended one
+     * is just inactive, and a player has at most one active dream (a left-over one is closed first).
+     */
+    public synchronized long start(DreamSession session) throws SQLException {
+        end(session.getPlayerId());
+
         OriginalPosition original = session.getOriginal();
         try (var statement = connection.prepareStatement("""
-                INSERT OR REPLACE INTO dream_sessions(
+                INSERT INTO dream_sessions(
                   player_uuid, original_world, original_x, original_y, original_z,
                   original_yaw, original_pitch, active, started_at, newcomer_wave_index, visits_done
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-                """)) {
+                """, Statement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, session.getPlayerId().toString());
             statement.setString(2, original.getWorld());
             statement.setDouble(3, original.getX());
@@ -42,7 +50,14 @@ public final class DreamSessionRepository {
             }
             statement.setInt(10, session.getVisitsDone());
             statement.executeUpdate();
+
+            try (var keys = statement.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getLong(1);
+                }
+            }
         }
+        throw new SQLException("dream_sessions id was not generated");
     }
 
     /** One more arrival at a point; keeps the count of an unfinished dream across a quit or restart. */
@@ -76,6 +91,7 @@ public final class DreamSessionRepository {
                                 rows.getFloat("original_pitch")),
                         newcomerWaveIndex,
                         rows.getInt("visits_done"));
+                session.setId(rows.getLong("id"));
                 session.markCommitted();
                 return Optional.of(session);
             }
@@ -84,7 +100,7 @@ public final class DreamSessionRepository {
 
     public synchronized void end(UUID playerId) throws SQLException {
         try (var statement = connection.prepareStatement(
-                "UPDATE dream_sessions SET active = 0 WHERE player_uuid = ?")) {
+                "UPDATE dream_sessions SET active = 0 WHERE player_uuid = ? AND active = 1")) {
             statement.setString(1, playerId.toString());
             statement.executeUpdate();
         }
