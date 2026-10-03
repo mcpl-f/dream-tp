@@ -1,6 +1,7 @@
 package me.fulcanelly.dreamtp.dream;
 
 import lombok.RequiredArgsConstructor;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
@@ -30,9 +31,12 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -58,6 +62,10 @@ import java.util.logging.Logger;
  * (playing normally) until the next not completed wave is due by playtime. Every chat line of such a dream
  * carries its {@link VisitProgress}.
  *
+ * With shared dreams ({@link SharedDreams}) a dream's first teleport joins another sleeping player, and a trigger
+ * or timer transition may join one or move every sleeper together; each player's dream, visits and end stay
+ * their own. A player's first teleport after (re)starting a dream is an entry, which never moves the sleepers.
+ *
  * Callers (join listener, periodic job) are expected to catch {@link SQLException} the same
  * way existing commands in tg-bridge-boundary-guard / trust-me-bro do at the Bukkit-event
  * boundary - this class does not swallow it itself.
@@ -72,6 +80,7 @@ public final class DreamCoordinator {
     private final NewcomerWaves waves;
     private final List<PlayerEligibilityStrategy> eligibility;
     private final PointSelectionStrategy selection;
+    private final SharedDreams shared;
     private final List<DreamEndCondition> endConditions;
     private final DreamExitAction exit;
     private final TeleportStrategy teleport;
@@ -80,6 +89,12 @@ public final class DreamCoordinator {
     private final Logger logger;
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
+
+    /** Why a player is moved on: an interaction (trigger) or a due timer; the first teleport of a dream is an entry either way. */
+    private enum Transition { TRIGGER, TIMER }
+
+    /** Where a transition sends a player: the point that counts as visited, and the spot they are teleported to. */
+    private record Destination(ShowcasePoint point, Location location) {}
 
     public boolean isActive(Player player) {
         return activeSessions.containsKey(player.getUniqueId());
@@ -152,7 +167,7 @@ public final class DreamCoordinator {
             }
             activeSessions.put(playerId, session);
         }
-        nextPoint(player, session);
+        nextPoint(player, session, Transition.TIMER);
     }
 
     private DreamSession resumeOrStart(Player player, boolean manual) throws SQLException {
@@ -231,28 +246,33 @@ public final class DreamCoordinator {
      * Returns false if the player has no dream or one such transition is already queued.
      */
     public boolean interrupt(Player player) {
-        return isActive(player) && schedule.triggerNow(player, () -> nextPointLogged(player));
+        return isActive(player)
+                && schedule.triggerNow(player, () -> nextPointLogged(player, Transition.TRIGGER));
     }
 
-    private void nextPointLogged(Player player) {
+    private void nextPointLogged(Player player, Transition transition) {
         DreamSession session = activeSessions.get(player.getUniqueId());
         if (session == null) {
             return;
         }
         try {
-            nextPoint(player, session);
+            nextPoint(player, session, transition);
         } catch (SQLException e) {
             logger.warning("DreamTP failed to move " + player.getName() + " on: " + e.getMessage());
         }
     }
 
-    private void nextPoint(Player player, DreamSession session) throws SQLException {
+    private void nextPoint(Player player, DreamSession session, Transition transition) throws SQLException {
         // A newer transition replaces any pending timer/countdown for this player.
         schedule.cancel(player);
 
         DreamContext context = new DreamContext(player, session);
-        if (endConditions.stream().anyMatch(condition -> condition.shouldEnd(context))) {
+        if (shouldEnd(context)) {
             endSession(player);
+            return;
+        }
+
+        if (shared.getSettings().enabled() && sharedTransition(context, transition)) {
             return;
         }
 
@@ -263,22 +283,142 @@ public final class DreamCoordinator {
             return;
         }
 
-        ShowcasePoint point = result.point();
+        Optional<Destination> destination = destinationOf(result.point());
+        if (destination.isEmpty()) {
+            transitionFailed(player, session);
+            return;
+        }
+        startTeleport(player, session, destination.get());
+    }
+
+    private boolean shouldEnd(DreamContext context) {
+        return endConditions.stream().anyMatch(condition -> condition.shouldEnd(context));
+    }
+
+    // The registered point itself; null world means it is in an unloaded/missing world, which skips it.
+    private Optional<Destination> destinationOf(ShowcasePoint point) {
         World world = server.getWorld(point.getWorld());
         if (world == null) {
             logger.warning("DreamTP point \"" + point.getKey() + "\" is in unloaded/missing world "
                     + point.getWorld() + "; skipping it");
-            transitionFailed(player, session);
-            return;
+            return Optional.empty();
         }
+        return Optional.of(new Destination(point, toLocation(point, world)));
+    }
 
+    private void startTeleport(Player player, DreamSession session, Destination destination) {
         // One sequence per player: a newer transition replaces an older pending one.
         session.cancelTeleport();
         TeleportSequence sequence = teleport.teleport(
-                player, toLocation(point, world), outcome -> onTeleportFinished(player, session, point, outcome));
+                player, destination.location(), outcome -> onTeleportFinished(player, session, destination.point(), outcome));
         if (sequence.isActive()) {
             session.setTeleport(sequence);
         }
+    }
+
+    /**
+     * The shared part of a transition. True if it moved the player (or ended their dream); false means nobody
+     * suitable was found and the caller does its ordinary point selection.
+     */
+    private boolean sharedTransition(DreamContext context, Transition transition) throws SQLException {
+        if (context.session().getLastPointId() == null) {
+            return joinSleeper(context, shared.joinTarget(context, sleepers()));
+        }
+        SharedDreamsSettings settings = shared.getSettings();
+        return switch (transition == Transition.TRIGGER ? settings.onTriggerTp() : settings.onTimerTp()) {
+            case INDEPENDENT -> false;
+            case ONE -> joinSleeper(context, shared.meetingTarget(context, sleepers()));
+            case ALL -> moveEveryone(context);
+        };
+    }
+
+    // Sends only this player to the sleeper's point (their own spot or the registered point, per tp-mode).
+    private boolean joinSleeper(DreamContext mover, Optional<DreamContext> target) throws SQLException {
+        Optional<Destination> destination = target.isPresent() ? destinationAt(target.get()) : Optional.empty();
+        if (destination.isEmpty()) {
+            return false;
+        }
+        startTeleport(mover.player(), mover.session(), destination.get());
+        return true;
+    }
+
+    // What a joiner takes over from a sleeper is always the sleeper's last point; tp-mode only decides where they land.
+    private Optional<Destination> destinationAt(DreamContext sleeper) throws SQLException {
+        long lastPointId = sleeper.session().getLastPointId();
+        Optional<ShowcasePoint> point = points.findAll().stream().filter(p -> p.getId() == lastPointId).findFirst();
+        if (point.isEmpty()) {
+            return Optional.empty();    // removed since the sleeper arrived there
+        }
+        if (shared.getSettings().tpMode() == SharedDreamsSettings.TpMode.TO_PLAYER) {
+            return Optional.of(new Destination(point.get(), sleeper.player().getLocation()));
+        }
+        return destinationOf(point.get());
+    }
+
+    /**
+     * {@code all}: everyone who is asleep moves together - to one sleeper, or else to one freshly selected point.
+     * A sleeper whose own dream is due to end ends first instead of being dragged along. When no point is left
+     * for the triggerer, only their dream ends.
+     */
+    private boolean moveEveryone(DreamContext triggerer) throws SQLException {
+        List<DreamContext> sleepers = new ArrayList<>();
+        for (DreamContext sleeper : sleepers()) {
+            if (sleeper.session() != triggerer.session() && shouldEnd(sleeper)) {
+                endSession(sleeper.player());
+            } else {
+                sleepers.add(sleeper);
+            }
+        }
+
+        Optional<DreamContext> target = shared.gatherTarget(triggerer, sleepers);
+        Optional<Destination> destination = target.isPresent() ? destinationAt(target.get()) : Optional.empty();
+        List<DreamContext> movers = new ArrayList<>(sleepers);
+        if (destination.isPresent()) {
+            movers.remove(target.get());
+        } else {
+            PointSelectionResult result = selection.select(new PointSelectionContext(
+                    points.findAll(), visitedBy(triggerer, sleepers), triggerer.session().getLastPointId()));
+            if (result.isExhausted()) {
+                endSession(triggerer.player());
+                return true;
+            }
+            destination = destinationOf(result.point());
+            if (destination.isEmpty()) {
+                transitionFailed(triggerer.player(), triggerer.session());
+                return true;
+            }
+        }
+
+        for (DreamContext mover : movers) {
+            schedule.cancel(mover.player());
+            startTeleport(mover.player(), mover.session(), new Destination(
+                    destination.get().point(), destination.get().location().clone()));
+        }
+        return true;
+    }
+
+    // Whose history decides the fresh point of an `all` transition: the triggerer's, or everyone's together.
+    private Set<Long> visitedBy(DreamContext triggerer, List<DreamContext> sleepers) throws SQLException {
+        if (shared.getSettings().allPointSelection() == SharedDreamsSettings.AllPointSelection.TRIGGERER) {
+            return visits.visitCountsFor(triggerer.session().getPlayerId()).keySet();
+        }
+        Set<Long> visited = new HashSet<>();
+        for (DreamContext sleeper : sleepers) {
+            visited.addAll(visits.visitCountsFor(sleeper.session().getPlayerId()).keySet());
+        }
+        return visited;
+    }
+
+    // Online players with a live dream: the pool shared behaviour works on. There is no membership beyond this.
+    private List<DreamContext> sleepers() {
+        List<DreamContext> sleepers = new ArrayList<>();
+        for (DreamSession session : activeSessions.values()) {
+            Player online = server.getPlayer(session.getPlayerId());
+            if (online != null && online.isOnline()) {
+                sleepers.add(new DreamContext(online, session));
+            }
+        }
+        return sleepers;
     }
 
     // Progress (the durable dream, the visit, the last point) is committed only once the player
@@ -302,11 +442,12 @@ public final class DreamCoordinator {
             sessions.recordArrival(session.getPlayerId());
             session.recordArrival();
             session.setLastPointId(point.getId());
+            session.setLastArrivalMillis(System.currentTimeMillis());
         } catch (SQLException e) {
             logger.warning("DreamTP failed to save progress for " + player.getName() + ": " + e.getMessage());
         }
         if (player.isOnline()) {
-            schedule.reset(player, progressOf(session), () -> nextPointLogged(player));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, Transition.TIMER));
         }
     }
 
@@ -318,7 +459,7 @@ public final class DreamCoordinator {
             session.cancelTeleport();
             schedule.cancel(player);
         } else if (player.isOnline()) {
-            schedule.reset(player, progressOf(session), () -> nextPointLogged(player));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, Transition.TIMER));
         }
     }
 

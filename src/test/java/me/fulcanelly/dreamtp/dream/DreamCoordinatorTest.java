@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
+import me.fulcanelly.dreamtp.dream.SharedDreams;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
@@ -94,8 +96,9 @@ class DreamCoordinatorTest {
 
     private DreamCoordinator coordinator(PointSelectionStrategy strategy, DreamEndCondition... conditions) {
         return new DreamCoordinator(
-                sessions, points, visits, completedWaves, waves, List.of(eligibility), strategy, List.of(conditions), exit,
-                teleport, schedule, server, Logger.getLogger("test"));
+                sessions, points, visits, completedWaves, waves, List.of(eligibility), strategy,
+                new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
+                List.of(conditions), exit, teleport, schedule, server, Logger.getLogger("test"));
     }
 
     @Test

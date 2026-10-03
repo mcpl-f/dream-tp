@@ -19,8 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * were somehow still queued.
  *
  * <pre>
- * reset(player, progress, action):             interval-seconds -> countdown-seconds (shown) -> action
- * waitThenCountdown(player, delay, progress, action):  delay -> first-delay-seconds (shown) -> action
+ * reset(player, progress, action):             next-point-interval-seconds -> countdown-seconds (shown) -> action
+ * waitThenCountdown(player, delay, progress, action):  delay -> first-enter-delay-seconds (shown) -> action
  * triggerNow(player, action):                   (cancels everything) -> next tick -> action
  * </pre>
  *
@@ -38,10 +38,10 @@ public final class DreamSchedule {
 
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
 
-    /** Count down {@code first-delay-seconds} (used after join), then run the action. */
+    /** Count down {@code first-enter-delay-seconds} (used after join), then run the action. */
     public void initialCountdown(Player player, VisitProgress progress, Runnable action) {
         Run run = register(player, false, progress);
-        countdown(run, player, settings.firstDelaySeconds(), action);
+        countdown(run, player, settings.firstEnterDelaySeconds(), action);
     }
 
     /** Like {@link #initialCountdown}, after waiting {@code delayTicks} (e.g. until the next newcomer wave is due). */
@@ -52,7 +52,7 @@ public final class DreamSchedule {
         }
         Run run = register(player, false, progress);
         run.task = plugin.getServer().getScheduler().runTaskLater(
-                plugin, () -> countdown(run, player, settings.firstDelaySeconds(), action), delayTicks);
+                plugin, () -> countdown(run, player, settings.firstEnterDelaySeconds(), action), delayTicks);
     }
 
     /** Starts a fresh interval (call after every successful arrival): wait, count down, then run the action. */
@@ -61,7 +61,7 @@ public final class DreamSchedule {
         run.task = plugin.getServer().getScheduler().runTaskLater(
                 plugin,
                 () -> countdown(run, player, settings.countdownSeconds(), action),
-                settings.intervalSeconds() * TICKS_PER_SECOND);
+                settings.nextPointIntervalSeconds() * TICKS_PER_SECOND);
     }
 
     /**

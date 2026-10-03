@@ -36,6 +36,21 @@ The player's saved Minecraft position may be an intermediate hop location. MVP j
 - Should showcase points ever be allowed inside boundary-guard's spawn radius, or should `/dream add` warn if used there?
 - Is a runtime `getPlugin("tg-bridge-boundary-guard")` presence check even worth it, or is staying fully decoupled (as now) simpler and good enough?
 
+## Shared dreams: "recent points" without a dream run id
+
+`shared-dreams` (issue #26) only joins a player to another sleeper if their last `recent-point-window` points do not
+overlap, and that must look at the player's **current** dream only. `point_visit_events` (issue #30) is a lifetime log with no
+dream/run id, so `recentVisits` alone would reach into the player's earlier dreams. The compromise: `SharedDreams` caps the
+window at `DreamSession.visitsDone` (arrivals of the live dream; every arrival is exactly one event), so with fewer visits than
+the window it uses what there is and never borrows older points. It is only imprecise for a dream that started before the
+event log existed and was resumed after upgrading (its `visitsDone` may count visits that exist only as the legacy
+`point_visits` counter, so the window can reach back into the previous dream).
+
+Real fix, deliberately not done yet: a `dream_run_id` on `point_visit_events` (migration + session identity). Also still open:
+a joiner in `to-player` mode lands on the sleeper's current spot, which is an intermediate hop location if the sleeper is
+mid-teleport; and a sleeper whose last point was removed by an admin cannot be joined (the joiner gets plain point selection
+instead of trying the next sleeper).
+
 ## Config shape
 
-The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-delay-seconds: 3`, `delay-millis: 350`, `max-playtime-hours: 2`) to match every existing sibling plugin's `config.yml` convention (see e.g. tg-bridge-boundary-guard's `message-cooldown-millis`, `condition-reminder.interval-seconds`). Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.
+The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-enter-delay-seconds: 3`, `delay-millis: 350`, `max-playtime-hours: 2`) to match every existing sibling plugin's `config.yml` convention (see e.g. tg-bridge-boundary-guard's `message-cooldown-millis`, `condition-reminder.interval-seconds`). Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.

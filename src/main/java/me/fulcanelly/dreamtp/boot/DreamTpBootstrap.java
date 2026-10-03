@@ -11,6 +11,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.SharedDreams;
 import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
@@ -52,6 +53,7 @@ import org.incendo.cloud.paper.LegacyPaperCommandManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Composes DreamTP's services and performs startup registrations.
@@ -93,6 +95,7 @@ public final class DreamTpBootstrap {
                     waves,
                     joinEligibility(config.eligibility()),
                     selectionStrategy(config.pointSelection()),
+                    new SharedDreams(config.sharedDreams(), visits, new Random()),
                     finishConditions(config.finish(), waves),
                     exitAction(config.finish()),
                     teleportStrategy(config.teleport()),

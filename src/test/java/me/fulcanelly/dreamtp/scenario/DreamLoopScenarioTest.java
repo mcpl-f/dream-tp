@@ -34,7 +34,9 @@ import org.junit.jupiter.api.Test;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.SharedDreams;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.PointVisit;
@@ -135,6 +137,7 @@ class DreamLoopScenarioTest {
                 new NewcomerWaves(new NewcomerSettings(List.of())),
                 List.of(),
                 new FiniteRandomPointSelectionStrategy(new Random(11)),
+                new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
                 List.of(), exit, teleport,
                 lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),
                 server, Logger.getLogger("scenario"));

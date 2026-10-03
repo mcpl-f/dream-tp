@@ -38,6 +38,7 @@ me/fulcanelly/dreamtp/
 			DreamExitStrategy.java            # where the player goes when the dream ends
 			ReturnToOriginExitStrategy.java   # exit.mode: return-origin                    [done, tested]
 			StayAtLastPointExitStrategy.java  # exit.mode: stay                             [done, tested]
+		SharedDreams.java                  # shared dreams: which sleeper to join / gather at (decision only; the coordinator moves people)
 		schedule/
 			DreamSchedule.java                # per-player timer -> countdown -> next point; reset / cancel / triggerNow
 		presentation/
@@ -84,7 +85,7 @@ PlayerJoinEvent
 				 -> visit + lastPoint are committed only after that final arrival
 
 Successful arrival
-	-> DreamSchedule.reset: interval-seconds -> countdown-seconds -> next-point flow (may end the dream)
+	-> DreamSchedule.reset: next-point-interval-seconds -> countdown-seconds -> next-point flow (may end the dream)
 
 Quit: timers, countdowns and pending hops are cancelled; the durable dream and visits stay.
 Rejoin: fresh live state from the saved dream; an old partial countdown/hop is never resumed.

@@ -46,6 +46,11 @@ public final class DreamSession {
     @Setter
     private volatile Long lastPointId;
 
+    /** In-memory only: when the player last arrived at a point (0 before the first arrival). */
+    @Getter
+    @Setter
+    private volatile long lastArrivalMillis;
+
     /**
      * Whether this dream has been made durable. A new dream is only persisted once its first teleport
      * really arrived, so a failed first teleport leaves nothing behind.

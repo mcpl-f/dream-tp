@@ -19,7 +19,8 @@ public record DreamTpConfig(
         NewcomerSettings newcomer,
         TeleportSettings teleport,
         ScheduleSettings schedule,
-        InteractionSettings interaction) {
+        InteractionSettings interaction,
+        SharedDreamsSettings sharedDreams) {
 
     /** The ways a player gets a dream; any listed one is enough. {@code maxPlaytimeHours} belongs to {@code PLAYTIME}. */
     public record EligibilitySettings(Set<Mode> modes, double maxPlaytimeHours) {
@@ -53,7 +54,7 @@ public record DreamTpConfig(
     public record EffectsSettings(Particle particle, Sound sound) {}
 
     public record ScheduleSettings(
-            int firstDelaySeconds, int intervalSeconds, int countdownSeconds, CountdownDisplay countdownDisplay) {
+            int firstEnterDelaySeconds, int nextPointIntervalSeconds, int countdownSeconds, CountdownDisplay countdownDisplay) {
 
         public enum CountdownDisplay { CHAT, TITLE }
     }
@@ -67,5 +68,40 @@ public record DreamTpConfig(
             boolean adventureArmSwingFallback) {
 
         public record Allow(boolean doors, boolean buttons, boolean levers) {}
+    }
+
+    /**
+     * How players who are in a dream right now affect each other; every player keeps their own dream.
+     * {@code onTriggerTp} is for interaction-triggered transitions, {@code onTimerTp} for timer ones.
+     */
+    public record SharedDreamsSettings(
+            boolean enabled,
+            TpMode tpMode,
+            JoinTarget joinTarget,
+            TransitionShare onTriggerTp,
+            TransitionShare onTimerTp,
+            AllPointSelection allPointSelection,
+            int recentPointWindow) {
+
+        /** Where a player is sent to meet another sleeper: their exact spot, or the point they were last at. */
+        public enum TpMode { TO_PLAYER, TO_POINT }
+
+        /** Which sleeper is tried first when several are available. */
+        public enum JoinTarget { RANDOM, MOST_RECENT }
+
+        /**
+         * INDEPENDENT: only the player's own plain transition; ONE: only they move, joining another sleeper if one fits;
+         * ALL: everyone moves. INDEPENDENT is not valid for {@code on-trigger-tp} (sharing off is {@code enabled: false}).
+         */
+        public enum TransitionShare { INDEPENDENT, ONE, ALL }
+
+        /** Whose point history picks the fresh point of an ALL transition. */
+        public enum AllPointSelection { TRIGGERER, EVERYONE }
+
+        public static SharedDreamsSettings disabled() {
+            return new SharedDreamsSettings(
+                    false, TpMode.TO_PLAYER, JoinTarget.RANDOM,
+                    TransitionShare.ONE, TransitionShare.INDEPENDENT, AllPointSelection.TRIGGERER, 3);
+        }
     }
 }

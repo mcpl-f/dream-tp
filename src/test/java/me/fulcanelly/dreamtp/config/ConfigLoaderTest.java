@@ -2,6 +2,7 @@ package me.fulcanelly.dreamtp.config;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.BedBouncesSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 
 @ExtendWith(BukkitRegistries.class)
 class ConfigLoaderTest {
@@ -55,7 +57,7 @@ class ConfigLoaderTest {
         DreamTpConfig config = assertDoesNotThrow(() -> parse(""));
 
         assertEquals(3, config.teleport().hop().count());
-        assertEquals(30, config.schedule().intervalSeconds());
+        assertEquals(30, config.schedule().nextPointIntervalSeconds());
     }
 
     @Test
@@ -79,10 +81,11 @@ class ConfigLoaderTest {
             "teleport.hop.count,0,at least 1",
             "teleport.hop.radius,-0.5,at least 0",
             "teleport.hop.delay-millis,-1,at least 0",
-            "schedule.interval-seconds,0,at least 1",
-            "schedule.interval-seconds,-30,at least 1",
-            "schedule.first-delay-seconds,-1,at least 0",
+            "schedule.next-point-interval-seconds,0,at least 1",
+            "schedule.next-point-interval-seconds,-30,at least 1",
+            "schedule.first-enter-delay-seconds,-1,at least 0",
             "schedule.countdown-seconds,-1,at least 0",
+            "shared-dreams.recent-point-window,0,at least 1",
     })
     void rejectsOutOfRangeNumbers(String path, String value, String expectedProblem) {
         String message = message(nested(path, value));
@@ -115,6 +118,11 @@ class ConfigLoaderTest {
             "finish.exit-mode,teleport,return-origin, stay",
             "teleport.mode,warp,direct, hop",
             "schedule.countdown-display,popup,chat, title",
+            "shared-dreams.tp-mode,teleport,to-player, to-point",
+            "shared-dreams.join-target,nearest,random, most-recent",
+            "shared-dreams.on-trigger-tp,some,one,all",
+            "shared-dreams.on-timer-tp,some,independent,'one, all'",
+            "shared-dreams.all-point-selection,anyone,triggerer, everyone",
     })
     void rejectsUnknownModes(String path, String value, String expectedA, String expectedB) {
         String message = message(nested(path, value));
@@ -157,13 +165,13 @@ class ConfigLoaderTest {
                   hop:
                     count: -1
                 schedule:
-                  interval-seconds: 0
+                  next-point-interval-seconds: 0
                 finish:
                   exit-mode: nope
                 """);
 
         assertTrue(message.contains("teleport.hop.count"), message);
-        assertTrue(message.contains("schedule.interval-seconds"), message);
+        assertTrue(message.contains("schedule.next-point-interval-seconds"), message);
         assertTrue(message.contains("finish.exit-mode"), message);
     }
 
@@ -172,9 +180,10 @@ class ConfigLoaderTest {
             "teleport.hop.count,1",
             "teleport.hop.radius,0",
             "teleport.hop.delay-millis,0",
-            "schedule.first-delay-seconds,0",
-            "schedule.interval-seconds,1",
+            "schedule.first-enter-delay-seconds,0",
+            "schedule.next-point-interval-seconds,1",
             "schedule.countdown-seconds,0",
+            "shared-dreams.recent-point-window,1",
     })
     void acceptsTheSmallestValidValueOfEveryNumericBoundary(String path, String value) {
         assertDoesNotThrow(() -> parse(nested(path, value)));
@@ -346,5 +355,48 @@ class ConfigLoaderTest {
             yaml.append(i == parts.length - 1 ? " " + value : "").append('\n');
         }
         return yaml.toString();
+    }
+
+    /*
+     * shared-dreams: absent                       -> off, as if the feature did not exist
+     * shared-dreams: { enabled: true, ... }       -> every option is read from its own key (kebab-case values)
+     */
+
+    @Test
+    void sharedDreamsAreOffByDefault() {
+        assertFalse(parse("").sharedDreams().enabled());
+    }
+
+    @Test
+    void onTriggerTpCannotBeIndependentBecauseSharingIsTurnedOffWithEnabled() {
+        String message = message("shared-dreams:\n  on-trigger-tp: independent\n");
+
+        assertTrue(message.contains("shared-dreams.on-trigger-tp: must be one or all (got independent)"), message);
+        assertDoesNotThrow(() -> parse("shared-dreams:\n  on-timer-tp: independent\n"));
+    }
+
+    @Test
+    void sharedDreamsOptionsAreReadFromTheirOwnKeys() {
+        DreamTpConfig config = parse("""
+                shared-dreams:
+                  enabled: true
+                  tp-mode: to-point
+                  join-target: most-recent
+                  on-trigger-tp: one
+                  on-timer-tp: all
+                  all-point-selection: everyone
+                  recent-point-window: 5
+                """);
+
+        assertEquals(
+                new SharedDreamsSettings(
+                        true,
+                        SharedDreamsSettings.TpMode.TO_POINT,
+                        SharedDreamsSettings.JoinTarget.MOST_RECENT,
+                        SharedDreamsSettings.TransitionShare.ONE,
+                        SharedDreamsSettings.TransitionShare.ALL,
+                        SharedDreamsSettings.AllPointSelection.EVERYONE,
+                        5),
+                config.sharedDreams());
     }
 }

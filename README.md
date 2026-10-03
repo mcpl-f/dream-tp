@@ -18,7 +18,7 @@ Something is about to happen... (1s)
 *enderman particles, teleport sound*
 ```
 
-The player is now standing at (or hopping dramatically around) a registered showcase point. Every `teleport.interval-seconds`, it happens again, to a different point - previously seen points stay in rotation but come up less often. If they try to break/place/open something mid-dream:
+The player is now standing at (or hopping dramatically around) a registered showcase point. Every `schedule.next-point-interval-seconds`, it happens again, to a different point - previously seen points stay in rotation but come up less often. If they try to break/place/open something mid-dream:
 
 ```
 It was just a dream.

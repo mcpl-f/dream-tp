@@ -6,6 +6,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,9 +43,15 @@ public final class ConfigValidator {
         atLeast(problems, "teleport.hop.delay-millis", hop.delayMillis(), 0);
 
         ScheduleSettings schedule = config.schedule();
-        atLeast(problems, "schedule.first-delay-seconds", schedule.firstDelaySeconds(), 0);
-        atLeast(problems, "schedule.interval-seconds", schedule.intervalSeconds(), 1);
+        atLeast(problems, "schedule.first-enter-delay-seconds", schedule.firstEnterDelaySeconds(), 0);
+        atLeast(problems, "schedule.next-point-interval-seconds", schedule.nextPointIntervalSeconds(), 1);
         atLeast(problems, "schedule.countdown-seconds", schedule.countdownSeconds(), 0);
+
+        SharedDreamsSettings shared = config.sharedDreams();
+        atLeast(problems, "shared-dreams.recent-point-window", shared.recentPointWindow(), 1);
+        if (shared.onTriggerTp() == SharedDreamsSettings.TransitionShare.INDEPENDENT) {
+            problems.add("shared-dreams.on-trigger-tp: must be one or all (got independent); turn sharing off with shared-dreams.enabled: false");
+        }
 
         return problems;
     }

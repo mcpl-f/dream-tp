@@ -10,6 +10,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.InteractionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 
 import org.bukkit.Particle;
@@ -82,8 +83,8 @@ public final class ConfigLoader {
                                 in.constant("teleport.effects.particle", Particle.class, Particle.PORTAL),
                                 in.constant("teleport.effects.sound", Sound.class, Sound.ENTITY_ENDERMAN_TELEPORT))),
                 new ScheduleSettings(
-                        in.integer("schedule.first-delay-seconds", 3),
-                        in.integer("schedule.interval-seconds", 30),
+                        in.integer("schedule.first-enter-delay-seconds", 3),
+                        in.integer("schedule.next-point-interval-seconds", 30),
                         in.integer("schedule.countdown-seconds", 3),
                         in.mode("schedule.countdown-display", ScheduleSettings.CountdownDisplay.class,
                                 ScheduleSettings.CountdownDisplay.TITLE)),
@@ -96,7 +97,20 @@ public final class ConfigLoader {
                                 in.bool("interaction.allow.doors", true),
                                 in.bool("interaction.allow.buttons", true),
                                 in.bool("interaction.allow.levers", true)),
-                        in.bool("interaction.adventure-arm-swing-fallback", false)));
+                        in.bool("interaction.adventure-arm-swing-fallback", false)),
+                new SharedDreamsSettings(
+                        in.bool("shared-dreams.enabled", false),
+                        in.mode("shared-dreams.tp-mode", SharedDreamsSettings.TpMode.class,
+                                SharedDreamsSettings.TpMode.TO_PLAYER),
+                        in.mode("shared-dreams.join-target", SharedDreamsSettings.JoinTarget.class,
+                                SharedDreamsSettings.JoinTarget.RANDOM),
+                        in.mode("shared-dreams.on-trigger-tp", SharedDreamsSettings.TransitionShare.class,
+                                SharedDreamsSettings.TransitionShare.ALL),
+                        in.mode("shared-dreams.on-timer-tp", SharedDreamsSettings.TransitionShare.class,
+                                SharedDreamsSettings.TransitionShare.INDEPENDENT),
+                        in.mode("shared-dreams.all-point-selection", SharedDreamsSettings.AllPointSelection.class,
+                                SharedDreamsSettings.AllPointSelection.TRIGGERER),
+                        in.integer("shared-dreams.recent-point-window", 3)));
 
         problems.addAll(new ConfigValidator().validate(config));
         if (!problems.isEmpty()) {

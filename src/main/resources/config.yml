@@ -60,9 +60,9 @@ teleport:
 
 schedule:
   # Countdown shown after joining, before the very first teleport.
-  first-delay-seconds: 3
+  first-enter-delay-seconds: 3
   # Time spent at a point before the next-teleport countdown starts (restarts after every arrival).
-  interval-seconds: 30
+  next-point-interval-seconds: 30
   # Length of that countdown; 0 teleports as soon as the interval is over.
   countdown-seconds: 3
   # How the countdown is shown: title = the remaining seconds as a big number on screen, chat = no titles at all.
@@ -84,3 +84,47 @@ interaction:
 
   # Adventure mode cancels block breaking itself, so also react to an arm swing that came with no other interaction.
   adventure-arm-swing-fallback: false
+
+# Shared dreams: behaviour between online players who are in a Dream right now. Every player keeps their own
+# dream (own visits, end and exit); nothing shared is stored.
+shared-dreams:
+  enabled: true
+  # ^ master switch; false = every dream is fully independent, as before
+
+  tp-mode: to-player
+  # ^ where a player is sent when they join/meet another sleeping player:
+  #   to-player = to that player's exact current location
+  #   to-point  = to the registered showcase point that player was last at
+  #   Either way the joiner's "last point" becomes that player's last point, and the visit is recorded.
+
+  join-target: random
+  # ^ which sleeping player is picked when several are available:
+  #   random      = any of them
+  #   most-recent = the one who arrived at a point most recently
+
+  on-trigger-tp: all
+  # ^ what happens when a player's protected interaction sends them to the next point (a "trigger"):
+  #   one = only the triggering player moves, but first tries to join another sleeping player
+  #         (see recent-point-window), otherwise plain point selection
+  #   all = ONE destination is picked and every sleeping player is moved there
+  #   Entering a dream is never a trigger: the sleepers a newcomer joins do not move.
+  #   (To turn sharing off altogether use enabled: false.)
+
+  on-timer-tp: independent
+  # ^ what to do when the regular Dream timer says a player's time at a point is up (they stayed for
+  #   schedule.next-point-interval-seconds, the countdown ran out, and they are moved on without touching anything).
+  #   Same as on-trigger-tp, but a timer can also stay independent:
+  #   independent = (default) only that player moves on, by plain point selection; other sleepers are not involved
+  #   one         = only that player moves on, but first tries to join another sleeping player (as on-trigger-tp: one)
+  #   all         = the first player whose timer runs out moves EVERY sleeper to one destination
+  #                 (as on-trigger-tp: all); their timers start over after arriving
+
+  all-point-selection: triggerer
+  # ^ only for "all", when nobody can be joined and a fresh point has to be picked for everyone:
+  #   triggerer = the point is chosen from the history of the player who triggered
+  #   everyone  = the point is chosen among points nobody who moves has visited yet
+  #   If no point is left the triggering player just leaves their dream; the others stay where they are.
+
+  recent-point-window: 3
+  # ^ (one/all) a player is only joined to another sleeper if their last N points of the CURRENT dream
+  #   do not overlap, so players are not sent around the same points again and again. Must be at least 1.
