@@ -84,6 +84,7 @@ public final class DreamTpBootstrap {
             NewcomerWaveRepository completedWaves = new NewcomerWaveRepository(database.getConnection());
 
             NewcomerWaves waves = newcomerWaves(config);
+            VisitLimitEndCondition visitLimit = visitLimit(config, waves);
             DreamMessageService messages = new DreamMessageService(catalog);
             schedule = new DreamSchedule(
                     plugin, config.schedule(), new CountdownPresenter(messages, config.schedule().countdownDisplay()));
@@ -96,7 +97,8 @@ public final class DreamTpBootstrap {
                     joinEligibility(config.eligibility()),
                     selectionStrategy(config.pointSelection()),
                     new SharedDreams(config.sharedDreams(), visits, new Random()),
-                    finishConditions(config.finish(), waves),
+                    finishConditions(config.finish(), visitLimit),
+                    visitLimit,
                     exitAction(config.finish()),
                     teleportStrategy(config.teleport()),
                     schedule,
@@ -156,14 +158,22 @@ public final class DreamTpBootstrap {
         };
     }
 
+    // A wave's own visits, or the global max-visits for every other dream (none when it is not configured).
+    private VisitLimitEndCondition visitLimit(DreamTpConfig config, NewcomerWaves waves) {
+        FinishSettings finish = config.finish();
+        return new VisitLimitEndCondition(
+                waves,
+                finish.modes().contains(FinishSettings.Mode.MAX_VISITS) ? finish.maxVisits() : 0,
+                config.pointSelection().mode() == PointSelectionSettings.Mode.FINITE);
+    }
+
     // Running out of points needs no condition: finite selection reports EXHAUSTED itself.
-    // The visit limit only ever matches newcomer waves, so it is harmless without them.
-    private List<DreamEndCondition> finishConditions(FinishSettings settings, NewcomerWaves waves) {
+    private List<DreamEndCondition> finishConditions(FinishSettings settings, VisitLimitEndCondition visitLimit) {
         List<DreamEndCondition> conditions = new ArrayList<>();
-        if (settings.mode() == FinishSettings.Mode.PLAYTIME) {
+        if (settings.modes().contains(FinishSettings.Mode.PLAYTIME)) {
             conditions.add(new PlaytimeEndCondition(settings.maxPlaytimeHours()));
         }
-        conditions.add(new VisitLimitEndCondition(waves));
+        conditions.add(visitLimit);
         return conditions;
     }
 

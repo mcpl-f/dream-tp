@@ -24,7 +24,7 @@ public enum VisitReason {
     SHARED_DREAM_MEET,
     /** A transition with {@code all}: everyone but the target moved to a sleeping player. */
     SHARED_DREAM_GATHER,
-    /** A transition with {@code all}: everyone moved together to one freshly selected point. */
+    /** A transition with {@code all}: moved together with the triggerer to the one point they freshly selected. */
     SHARED_DREAM_ALL
     // TODO refer exact config option, not just it's enum value fucking idion + add this to claude.md etc
 }

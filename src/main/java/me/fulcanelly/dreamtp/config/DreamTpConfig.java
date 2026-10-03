@@ -34,8 +34,12 @@ public record DreamTpConfig(
         public enum Mode { FINITE, CYCLIC }
     }
 
-    public record FinishSettings(Mode mode, double maxPlaytimeHours, ExitMode exitMode) {
-        public enum Mode { POINTS_EXHAUSTED, PLAYTIME }
+    /**
+     * What ends a dream: any listed mode does. {@code maxPlaytimeHours} belongs to {@code PLAYTIME}, {@code maxVisits}
+     * to {@code MAX_VISITS} (0 when that is not listed); running out of points always ends it.
+     */
+    public record FinishSettings(Set<Mode> modes, double maxPlaytimeHours, int maxVisits, ExitMode exitMode) {
+        public enum Mode { POINTS_EXHAUSTED, PLAYTIME, MAX_VISITS }
 
         public enum ExitMode { RETURN_ORIGIN, STAY }
     }

@@ -115,7 +115,7 @@ class NewcomerWaveScenarioTest {
                 sessions, points, visits, completedWaves, waves, List.of(),
                 new CyclicRandomPointSelectionStrategy(new Random(5)),
                 new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
-                List.of(new VisitLimitEndCondition(waves)), exit,
+                List.of(new VisitLimitEndCondition(waves, 0, false)), new VisitLimitEndCondition(waves, 0, false), exit,
                 new DirectTeleportStrategy(mock(TeleportEffects.class)),
                 new DreamSchedule(
                         clock.plugin(), new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT),

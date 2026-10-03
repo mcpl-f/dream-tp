@@ -53,6 +53,7 @@ public final class ConfigLoader {
     public static DreamTpConfig parse(ConfigurationSection root) {
         List<String> problems = new ArrayList<>();
         Reader in = new Reader(root, problems);
+        Reader.FinishModes finishModes = in.finishModes("finish.mode");
 
         DreamTpConfig config = new DreamTpConfig(
                 in.string("default-locale", "en"),
@@ -68,8 +69,9 @@ public final class ConfigLoader {
                         in.mode("point-selection.mode", PointSelectionSettings.Mode.class,
                                 PointSelectionSettings.Mode.FINITE)),
                 new FinishSettings(
-                        in.mode("finish.mode", FinishSettings.Mode.class, FinishSettings.Mode.POINTS_EXHAUSTED),
+                        finishModes.modes(),
                         in.decimal("finish.max-playtime-hours", 2.0),
+                        finishModes.maxVisits(),
                         in.mode("finish.exit-mode", FinishSettings.ExitMode.class,
                                 FinishSettings.ExitMode.RETURN_ORIGIN)),
                 new NewcomerSettings(in.waves("newcomer.waves")),
@@ -208,6 +210,51 @@ public final class ConfigLoader {
                 }
             }
             return modes.isEmpty() ? fallback : modes;
+        }
+
+        /** What {@code finish.mode} lists, and the number of its {@code max-visits: N} item (0 if there is none). */
+        record FinishModes(Set<FinishSettings.Mode> modes, int maxVisits) {}
+
+        /**
+         * {@code finish.mode}: a list of kebab-case modes, one of which can be written as {@code max-visits: 5} because it
+         * carries a number (a plain value counts as a list of one).
+         */
+        FinishModes finishModes(String path) {
+            FinishModes fallback = new FinishModes(EnumSet.of(FinishSettings.Mode.POINTS_EXHAUSTED), 0);
+            if (!root.isSet(path)) {
+                return fallback;
+            }
+            Object raw = root.get(path);
+            List<?> items = raw instanceof List<?> list ? list : List.of(raw);
+            if (items.isEmpty()) {
+                problems.add(path + ": must list at least one mode (expected one of: "
+                        + expected(FinishSettings.Mode.class) + ")");
+                return fallback;
+            }
+
+            Set<FinishSettings.Mode> modes = EnumSet.noneOf(FinishSettings.Mode.class);
+            int maxVisits = 0;
+            for (int i = 0; i < items.size(); i++) {
+                Object item = items.get(i);
+                String itemPath = path + "[" + i + "]";
+                if (item instanceof Map<?, ?> entry) {
+                    if (entry.size() == 1 && "max-visits".equals(String.valueOf(entry.keySet().iterator().next()))) {
+                        modes.add(FinishSettings.Mode.MAX_VISITS);
+                        Object value = entry.values().iterator().next();
+                        maxVisits = value instanceof Integer count ? count : problem(itemPath + ".max-visits", "a whole number", value, 0);
+                    } else {
+                        problems.add(itemPath + ": must be a mode or 'max-visits: <number>' (got '" + item + "')");
+                    }
+                    continue;
+                }
+                FinishSettings.Mode mode = modeOf(path, FinishSettings.Mode.class, item, null);
+                if (mode == FinishSettings.Mode.MAX_VISITS) {
+                    problems.add(itemPath + ": max-visits needs a number, write it as '- max-visits: 5'");
+                } else if (mode != null) {
+                    modes.add(mode);
+                }
+            }
+            return modes.isEmpty() ? fallback : new FinishModes(modes, maxVisits);
         }
 
         private <E extends Enum<E>> E modeOf(String path, Class<E> type, Object value, E fallback) {

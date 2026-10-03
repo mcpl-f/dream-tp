@@ -45,6 +45,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings.Transitio
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.SharedDreams;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
+import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
@@ -88,6 +89,9 @@ class SharedDreamScenarioTest {
     private final List<PointSelectionContext> selections = new ArrayList<>();
     private final Set<Player> dueToEnd = new HashSet<>();
 
+    /** The global visit limit (finish.mode: max-visits); 0 = none. */
+    private int maxVisits;
+
     private Connection connection;
     private ShowcasePointRepository points;
     private PointVisitRepository visits;
@@ -124,10 +128,12 @@ class SharedDreamScenarioTest {
             AllPointSelection allPointSelection, int window) {
         SharedDreamsSettings settings = new SharedDreamsSettings(
                 enabled, tpMode, JoinTarget.RANDOM, onTrigger, onTimer, allPointSelection, window);
+        NewcomerWaves noWaves = new NewcomerWaves(new NewcomerSettings(List.of()));
+        VisitLimitEndCondition visitLimit = new VisitLimitEndCondition(noWaves, maxVisits, true);
         dream = new DreamCoordinator(
                 sessions, points, visits,
                 new NewcomerWaveRepository(connection),
-                new NewcomerWaves(new NewcomerSettings(List.of())),
+                noWaves,
                 List.of(),
                 context -> {
                     selections.add(context);
@@ -137,7 +143,8 @@ class SharedDreamScenarioTest {
                     return PointSelectionResult.point(point(scriptedPoints.poll()));
                 },
                 new SharedDreams(settings, visits, new Random(3)),
-                List.of(context -> dueToEnd.contains(context.player())), exit,
+                List.of(context -> dueToEnd.contains(context.player()), visitLimit),
+                visitLimit, exit,
                 new DirectTeleportStrategy(mock(TeleportEffects.class)),
                 new DreamSchedule(
                         clock.plugin(), new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT),
@@ -412,8 +419,8 @@ class SharedDreamScenarioTest {
         assertEquals(spotOf("church"), lastTeleportOf(s1));
         assertEquals(spotOf("church"), lastTeleportOf(s2));
         assertEquals(Map.of(idOf("castle"), 1, idOf("church"), 1), visitsOf(s2));
-        assertEquals(List.of("join_eligibility", "shared_dream_all"), reasonsOf(s1));
-        assertEquals(List.of("shared_dream_join", "shared_dream_all"), reasonsOf(s2));
+        assertEquals(List.of("join_eligibility", "interaction"), reasonsOf(s1), "the triggerer's own transition");
+        assertEquals(List.of("shared_dream_join", "shared_dream_all"), reasonsOf(s2), "moved by someone else's");
     }
 
     @Test
@@ -537,6 +544,55 @@ class SharedDreamScenarioTest {
     }
 
     /*
+     * one player asleep, on-trigger-tp: all and on-timer-tp: all -> there is nobody to share with: plain transitions,
+     * and the visits say "interaction" / "timer", not "shared_dream_all"
+     */
+
+    @Test
+    void aLonePlayerWithAllOnIsJustMovedOnByTheirOwnTriggerOrTimer() throws SQLException {
+        sharedDreams(TpMode.TO_PLAYER, TransitionShare.ALL, TransitionShare.ALL);
+        Player alone = player("Alone");
+        script("castle", "church", "bridge");
+        dream.beginOrContinue(alone);
+
+        trigger(alone);
+        clock.advance(1);
+        clock.advance(DUE_TICKS);
+
+        assertEquals(spotOf("bridge"), lastTeleportOf(alone));
+        assertEquals(List.of("join_eligibility", "interaction", "timer"), reasonsOf(alone));
+    }
+
+    /*
+     * max-visits 2 (global limit); S1 and S2 asleep with one visit each
+     *    S1 triggers (all) -> S2 is moved too: a second visit that S2 did not trigger itself
+     *    both timers run out -> both have reached the limit and end
+     */
+
+    @Test
+    void visitsFromAnotherPlayersTriggerCountTowardsTheLimit() throws SQLException {
+        maxVisits = 2;
+        sharedDreams(TpMode.TO_PLAYER, TransitionShare.ALL, TransitionShare.INDEPENDENT);
+        Player s1 = player("S1");
+        Player s2 = player("S2");
+        script("castle");
+        dream.beginOrContinue(s1);
+        dream.beginOrContinue(s2);
+        script("church");
+
+        trigger(s1);
+        clock.advance(1);
+        assertEquals(2, teleportsOf(s2));
+        assertTrue(dream.isActive(s2));
+
+        clock.advance(DUE_TICKS);
+
+        assertFalse(dream.isActive(s2), "S2 reached the limit through S1's trigger");
+        assertFalse(dream.isActive(s1));
+        assertEquals(2, teleportsOf(s2));
+    }
+
+    /*
      * on-timer-tp: independent   S1's timer is due -> only S1 moves on; S2 keeps its own timer
      * on-timer-tp: all           S1's timer is due -> everybody moves together; S2's old timer is replaced
      */
@@ -573,7 +629,8 @@ class SharedDreamScenarioTest {
         assertEquals(spotOf("church"), lastTeleportOf(s1));
         assertEquals(spotOf("church"), lastTeleportOf(s2));
         assertEquals(selectionsSoFar + 1, selections.size(), "S2's own timer was replaced, not run as well");
-        assertEquals(List.of("join_eligibility", "shared_dream_all"), reasonsOf(s1));
+        assertEquals(List.of("join_eligibility", "timer"), reasonsOf(s1));
+        assertEquals(List.of("shared_dream_join", "shared_dream_all"), reasonsOf(s2));
         assertNotEquals(0, clock.pending());
     }
 }

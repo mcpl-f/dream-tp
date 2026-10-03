@@ -71,7 +71,7 @@ class ConfigLoaderTest {
                     particle: portal
                 """);
 
-        assertEquals(FinishSettings.Mode.PLAYTIME, config.finish().mode());
+        assertEquals(Set.of(FinishSettings.Mode.PLAYTIME), config.finish().modes());
         assertEquals(Particle.PORTAL, config.teleport().effects().particle());
     }
 
@@ -398,5 +398,70 @@ class ConfigLoaderTest {
                         SharedDreamsSettings.AllPointSelection.EVERYONE,
                         5),
                 config.sharedDreams());
+    }
+
+    /*
+     * finish.mode: playtime                                   -> a plain value is a list of one (as before)
+     * finish.mode: [points-exhausted, playtime, max-visits: 5]  -> every listed way ends a dream;
+     *                                                              the number sits in its own item
+     * finish.mode: [max-visits]                               -> rejected: it needs its number
+     */
+
+    @Test
+    void finishModeDefaultsToPointsExhaustedWithoutAVisitLimit() {
+        FinishSettings finish = parse("").finish();
+
+        assertEquals(Set.of(FinishSettings.Mode.POINTS_EXHAUSTED), finish.modes());
+        assertEquals(0, finish.maxVisits());
+    }
+
+    @Test
+    void finishModeIsAListAndMaxVisitsCarriesItsNumber() {
+        FinishSettings finish = parse("""
+                finish:
+                  mode:
+                    - points-exhausted
+                    - playtime
+                    - max-visits: 5
+                  max-playtime-hours: 1
+                """).finish();
+
+        assertEquals(
+                Set.of(FinishSettings.Mode.POINTS_EXHAUSTED, FinishSettings.Mode.PLAYTIME, FinishSettings.Mode.MAX_VISITS),
+                finish.modes());
+        assertEquals(5, finish.maxVisits());
+    }
+
+    @Test
+    void maxVisitsAloneIsEnoughAndNeedsNoOtherMode() {
+        FinishSettings finish = parse("finish:\n  mode:\n    - max-visits: 2\n").finish();
+
+        assertEquals(Set.of(FinishSettings.Mode.MAX_VISITS), finish.modes());
+        assertEquals(2, finish.maxVisits());
+    }
+
+    @Test
+    void maxVisitsWithoutANumberIsRejected() {
+        String message = message("finish:\n  mode: [points-exhausted, max-visits]\n");
+
+        assertTrue(message.contains("finish.mode[1]: max-visits needs a number, write it as '- max-visits: 5'"), message);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'max-visits: 0',finish.mode[max-visits]: must be at least 1 (got 0)",
+            "'max-visits: -3',finish.mode[max-visits]: must be at least 1 (got -3)",
+            "'max-visits: many',finish.mode[0].max-visits: must be a whole number (got 'many')",
+            "'{ teleport: 3 }',finish.mode[0]: must be a mode or 'max-visits: <number>'",
+    })
+    void rejectsAnInvalidMaxVisitsItem(String item, String expectedProblem) {
+        String message = message("finish:\n  mode:\n    - " + item + "\n");
+
+        assertTrue(message.contains(expectedProblem), message);
+    }
+
+    @Test
+    void rejectsAnEmptyFinishModeList() {
+        assertTrue(message("finish:\n  mode: []\n").contains("finish.mode: must list at least one mode"));
     }
 }

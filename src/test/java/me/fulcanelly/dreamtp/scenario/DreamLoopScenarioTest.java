@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -40,6 +41,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.SharedDreams;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
+import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.PointVisit;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
@@ -133,15 +135,22 @@ class DreamLoopScenarioTest {
     }
 
     private DreamCoordinator coordinator(TeleportStrategy teleport) {
+        return coordinator(teleport, 0);
+    }
+
+    /** {@code maxVisits}: the global visit limit of {@code finish.mode} (0 = none); selection is finite. */
+    private DreamCoordinator coordinator(TeleportStrategy teleport, int maxVisits) {
         ScheduleSettings settings = new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT);
+        NewcomerWaves noWaves = new NewcomerWaves(new NewcomerSettings(List.of()));
+        VisitLimitEndCondition visitLimit = new VisitLimitEndCondition(noWaves, maxVisits, true);
         return new DreamCoordinator(
                 sessions, points, visits,
                 new NewcomerWaveRepository(connection),
-                new NewcomerWaves(new NewcomerSettings(List.of())),
+                noWaves,
                 List.of(),
                 new FiniteRandomPointSelectionStrategy(new Random(11)),
                 new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
-                List.of(), exit, teleport,
+                List.of(visitLimit), visitLimit, exit, teleport,
                 lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),
                 server, Logger.getLogger("scenario"));
     }
@@ -415,6 +424,7 @@ class DreamLoopScenarioTest {
         DreamCoordinator dream = directCoordinator();
 
         dream.beginManual(player);
+        clock.advance(1);
 
         assertEquals(List.of("manual_entry_bed"), VisitLog.reasons(connection, playerId));
     }
@@ -430,6 +440,66 @@ class DreamLoopScenarioTest {
         directCoordinator().beginOrContinue(player);
 
         assertEquals(List.of("join_eligibility", "resume"), VisitLog.reasons(connection, playerId));
+    }
+
+    // ---- global visit limit (finish.mode: max-visits) ----
+
+    /*
+     * third bounce on the bed -> the next tick: first teleport, no countdown       (3 points, finite, max-visits 2)
+     *   at the first point    -> chat lines say "(1/2)"
+     *   second teleport       -> chat lines say "(2/2)"
+     *   usual interval + countdown, then the dream ends (not stopped by the points: only 2 of 3 were visited)
+     *
+     * max-visits 5 with 3 points (finite) -> the shown total is "(1/3)", never more than the points
+     * a dream started by join eligibility gets the same limit
+     */
+
+    @Test
+    void aBedBounceDreamStartsAtOnceCountsItsVisitsAndEndsAtTheLimit() throws SQLException {
+        DreamCoordinator dream = coordinator(new DirectTeleportStrategy(mock(TeleportEffects.class)), 2);
+
+        dream.beginManual(player);
+        assertEquals(0, teleports.size(), "not inside the event that started it, but on the next tick");
+        clock.advance(1);
+
+        assertEquals(1, teleports.size());
+        verify(presenter, never()).show(any(Player.class), anyLong(), any(VisitProgress.class));
+        clock.advance(INTERVAL_TICKS + 20);
+        verify(presenter).show(player, 3, new VisitProgress(1, 2));
+        clock.advance(DUE_TICKS - INTERVAL_TICKS - 20);
+        assertEquals(2, teleports.size());
+        clock.advance(INTERVAL_TICKS + 20);
+        verify(presenter).show(player, 3, new VisitProgress(2, 2));
+        assertTrue(dream.isActive(player), "the player stays at the last point through the usual interval");
+
+        clock.advance(DUE_TICKS - INTERVAL_TICKS - 20);
+
+        assertEquals(2, teleports.size());
+        verify(exit, times(1)).finish(any(DreamContext.class));
+        assertFalse(dream.isActive(player));
+    }
+
+    @Test
+    void theShownTotalIsNeverMoreThanTheRegisteredPointsWithFiniteSelection() throws SQLException {
+        DreamCoordinator dream = coordinator(new DirectTeleportStrategy(mock(TeleportEffects.class)), 5);
+
+        dream.beginManual(player);
+        clock.advance(1);
+        clock.advance(INTERVAL_TICKS + 20);
+
+        verify(presenter).show(player, 3, new VisitProgress(1, 3));
+    }
+
+    @Test
+    void aDreamStartedByJoinEligibilityGetsTheGlobalLimitToo() throws SQLException {
+        DreamCoordinator dream = coordinator(new DirectTeleportStrategy(mock(TeleportEffects.class)), 2);
+
+        dream.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
+        clock.advance(DUE_TICKS);
+
+        assertEquals(2, teleports.size());
+        assertFalse(dream.isActive(player));
     }
 
     // ---- quit / rejoin ----

@@ -98,7 +98,8 @@ class DreamCoordinatorTest {
         return new DreamCoordinator(
                 sessions, points, visits, completedWaves, waves, List.of(eligibility), strategy,
                 new SharedDreams(SharedDreamsSettings.disabled(), visits, new Random()),
-                List.of(conditions), exit, teleport, schedule, server, Logger.getLogger("test"));
+                List.of(conditions), new VisitLimitEndCondition(waves, 0, false), exit, teleport, schedule, server,
+                Logger.getLogger("test"));
     }
 
     @Test
@@ -642,7 +643,7 @@ class DreamCoordinatorTest {
         teleportAnswers(TeleportOutcome.ARRIVED);
         when(player.isOnline()).thenReturn(true);
 
-        coordinator(selection, new VisitLimitEndCondition(waves)).beginOrContinue(player);
+        coordinator(selection, new VisitLimitEndCondition(waves, 0, false)).beginOrContinue(player);
 
         verify(sessions).recordArrival(player.getUniqueId());
         verify(schedule).reset(eq(player), eq(new VisitProgress(2, 2)), any(Runnable.class));
@@ -655,7 +656,7 @@ class DreamCoordinatorTest {
         when(player.isOnline()).thenReturn(true);
         playedMinutes(1);
         when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
-        DreamCoordinator coordinator = coordinator(selection, new VisitLimitEndCondition(waves));
+        DreamCoordinator coordinator = coordinator(selection, new VisitLimitEndCondition(waves, 0, false));
 
         coordinator.beginOrContinue(player);
 
@@ -675,7 +676,7 @@ class DreamCoordinatorTest {
         saveWaveDream(1, 2);        // "second" wants 3 visits
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
 
-        coordinator(selection, new VisitLimitEndCondition(waves)).beginOrContinue(player);
+        coordinator(selection, new VisitLimitEndCondition(waves, 0, false)).beginOrContinue(player);
 
         verify(teleport).teleport(eq(player), any(), any());
         verify(completedWaves, never()).markCompleted(any(), org.mockito.ArgumentMatchers.anyInt());
@@ -751,20 +752,20 @@ class DreamCoordinatorTest {
 
     /*
      * bed bounces done
-     *    -> countdown -> manual dream (newcomer_wave_index = null, no visit counter)
+     *    -> at once (next tick, no countdown) -> manual dream (newcomer_wave_index = null, no visit counter)
      *    -> ends -> not stored as a wave -> the player goes back to waiting for the next wave
      *
      * already dreaming (running or saved) -> ignored
      */
 
-    private Runnable manualCountdownAction() {
+    private Runnable manualStartAction() {
         ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
-        verify(schedule).initialCountdown(eq(player), eq(VisitProgress.none()), action.capture());
+        verify(schedule).triggerNow(eq(player), action.capture());
         return action.getValue();
     }
 
     @Test
-    void manualEntryCountsDownToADreamThatIsNotANewcomerWave() throws SQLException {
+    void manualEntryStartsAtOnceWithoutACountdownAndIsNotANewcomerWave() throws SQLException {
         waves = threeWaves();           // a wave is due right now, yet this one must not be it
         playedMinutes(0);
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
@@ -773,7 +774,8 @@ class DreamCoordinatorTest {
         DreamCoordinator coordinator = coordinator(selection);
 
         coordinator.beginManual(player);
-        manualCountdownAction().run();
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+        manualStartAction().run();
 
         ArgumentCaptor<DreamSession> started = ArgumentCaptor.forClass(DreamSession.class);
         verify(sessions).start(started.capture());
@@ -789,7 +791,7 @@ class DreamCoordinatorTest {
 
         coordinator.beginManual(player);
 
-        verify(schedule, never()).initialCountdown(any(), any(), any());
+        verify(schedule, never()).triggerNow(any(), any());
     }
 
     @Test
@@ -798,7 +800,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginManual(player);
 
-        verify(schedule, never()).initialCountdown(any(), any(), any());
+        verify(schedule, never()).triggerNow(any(), any());
     }
 
     @Test

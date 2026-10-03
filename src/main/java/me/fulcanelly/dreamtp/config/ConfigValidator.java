@@ -31,8 +31,11 @@ public final class ConfigValidator {
         atLeast(problems, "bed-bounces.max-gap-millis", bounces.maxGapMillis(), 1);
 
         FinishSettings finish = config.finish();
-        if (finish.mode() == FinishSettings.Mode.PLAYTIME) {
+        if (finish.modes().contains(FinishSettings.Mode.PLAYTIME)) {
             positive(problems, "finish.max-playtime-hours", finish.maxPlaytimeHours());
+        }
+        if (finish.modes().contains(FinishSettings.Mode.MAX_VISITS)) {
+            atLeast(problems, "finish.mode[max-visits]", finish.maxVisits(), 1);
         }
 
         newcomerWaves(problems, config.newcomer());

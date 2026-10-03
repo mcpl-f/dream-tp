@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
@@ -37,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,7 +63,8 @@ import java.util.logging.Logger;
  * Newcomer waves ({@link NewcomerWaves}) replace the single long dream: a wave is a short dream that
  * ends after its configured visits and is then stored as completed. Once it is over, the player waits
  * (playing normally) until the next not completed wave is due by playtime. Every chat line of such a dream
- * carries its {@link VisitProgress}.
+ * carries its {@link VisitProgress}; so does every other dream when {@code finish.mode} has a global
+ * {@code max-visits} (see {@link VisitLimitEndCondition}).
  *
  * With shared dreams ({@link SharedDreams}) a dream's first teleport joins another sleeping player, and a trigger
  * or timer transition may join one or move every sleeper together; each player's dream, visits and end stay
@@ -83,6 +86,7 @@ public final class DreamCoordinator {
     private final PointSelectionStrategy selection;
     private final SharedDreams shared;
     private final List<DreamEndCondition> endConditions;
+    private final VisitLimitEndCondition visitLimit;
     private final DreamExitAction exit;
     private final TeleportStrategy teleport;
     private final DreamSchedule schedule;
@@ -115,12 +119,13 @@ public final class DreamCoordinator {
     }
 
     /**
-     * A voluntary entry (e.g. the bed-bounce ritual): counts down to a plain dream, which is never a newcomer
-     * wave. Ignored while the player already has a dream, running or saved.
+     * A voluntary entry (e.g. the bed-bounce ritual): starts a plain dream at once - on the next tick, without the
+     * countdown - which is never a newcomer wave. Ignored while the player already has a dream, running or saved.
+     * It replaces whatever the player was waiting for (a join countdown, the wait for a wave).
      */
     public void beginManual(Player player) {
         if (savedDream(player).isEmpty()) {
-            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player, true));
+            schedule.triggerNow(player, () -> beginLogged(player, true));
         }
     }
 
@@ -232,9 +237,18 @@ public final class DreamCoordinator {
     }
 
     private VisitProgress progressOf(DreamSession session) {
-        return waves.waveOf(session)
-                .map(wave -> VisitProgress.of(session.getVisitsDone(), wave.visits()))
-                .orElse(VisitProgress.none());
+        OptionalInt total = visitLimit.totalOf(session, this::registeredPoints);
+        return total.isPresent() ? VisitProgress.of(session.getVisitsDone(), total.getAsInt()) : VisitProgress.none();
+    }
+
+    // Only asked for when the shown total is capped by the points; a failed lookup just leaves it uncapped.
+    private int registeredPoints() {
+        try {
+            return points.findAll().size();
+        } catch (SQLException e) {
+            logger.warning("DreamTP could not count the showcase points: " + e.getMessage());
+            return Integer.MAX_VALUE;
+        }
     }
 
     /** The player left: drop live state (timers, pending hops); the durable dream and visits stay. */
@@ -349,7 +363,7 @@ public final class DreamCoordinator {
         return switch (cause == VisitReason.INTERACTION ? settings.onTriggerTp() : settings.onTimerTp()) {
             case INDEPENDENT -> false;
             case ONE -> joinSleeper(context, shared.meetingTarget(context, sleepers()), VisitReason.SHARED_DREAM_MEET);
-            case ALL -> moveEveryone(context);
+            case ALL -> moveEveryone(context, cause);
         };
     }
 
@@ -380,9 +394,10 @@ public final class DreamCoordinator {
     /**
      * {@code all}: everyone who is asleep moves together - to one sleeper, or else to one freshly selected point.
      * A sleeper whose own dream is due to end ends first instead of being dragged along. When no point is left
-     * for the triggerer, only their dream ends.
+     * for the triggerer, only their dream ends. With a fresh point the triggerer's visit is still their own
+     * transition ({@code cause}, picked like a plain one - also when they are alone); only the others are moved by it.
      */
-    private boolean moveEveryone(DreamContext triggerer) throws SQLException {
+    private boolean moveEveryone(DreamContext triggerer, VisitReason cause) throws SQLException {
         List<DreamContext> sleepers = new ArrayList<>();
         for (DreamContext sleeper : sleepers()) {
             if (sleeper.session() != triggerer.session() && shouldEnd(sleeper)) {
@@ -395,11 +410,13 @@ public final class DreamCoordinator {
         Optional<DreamContext> target = shared.gatherTarget(triggerer, sleepers);
         Optional<Destination> destination = target.isPresent() ? destinationAt(target.get()) : Optional.empty();
         List<DreamContext> movers = new ArrayList<>(sleepers);
-        VisitReason reason = VisitReason.SHARED_DREAM_GATHER;
+        VisitReason othersReason = VisitReason.SHARED_DREAM_GATHER;
+        VisitReason triggererReason = VisitReason.SHARED_DREAM_GATHER;
         if (destination.isPresent()) {
             movers.remove(target.get());
         } else {
-            reason = VisitReason.SHARED_DREAM_ALL;
+            othersReason = VisitReason.SHARED_DREAM_ALL;
+            triggererReason = cause;
             PointSelectionResult result = selection.select(new PointSelectionContext(
                     points.findAll(), visitedBy(triggerer, sleepers), triggerer.session().getLastPointId()));
             if (result.isExhausted()) {
@@ -415,6 +432,7 @@ public final class DreamCoordinator {
 
         for (DreamContext mover : movers) {
             schedule.cancel(mover.player());
+            VisitReason reason = mover.session() == triggerer.session() ? triggererReason : othersReason;
             startTeleport(mover.player(), mover.session(), new Destination(
                     destination.get().point(), destination.get().location().clone()), reason);
         }
