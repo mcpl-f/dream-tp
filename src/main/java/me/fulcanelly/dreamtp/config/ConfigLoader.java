@@ -6,6 +6,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.InteractionSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
@@ -23,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -33,6 +36,7 @@ import java.util.stream.Collectors;
 public final class ConfigLoader {
 
     private static final List<String> SHIPPED_LOCALES = List.of("en", "ru");
+    private static final Pattern DURATION = Pattern.compile("(\\d{1,9})\\s*([smhSMH])");
 
     private final JavaPlugin plugin;
 
@@ -59,6 +63,7 @@ public final class ConfigLoader {
                         in.decimal("finish.max-playtime-hours", 2.0),
                         in.mode("finish.exit-mode", FinishSettings.ExitMode.class,
                                 FinishSettings.ExitMode.RETURN_ORIGIN)),
+                new NewcomerSettings(in.waves("newcomer.waves")),
                 new TeleportSettings(
                         in.mode("teleport.mode", TeleportSettings.Mode.class, TeleportSettings.Mode.HOP),
                         new HopSettings(
@@ -171,6 +176,57 @@ public final class ConfigLoader {
             return fallback;
         }
 
+        /** {@code newcomer.waves}: a list of {@code {at-playtime: 3m, visits: 3}}; a wave is identified by its position. */
+        List<NewcomerSettings.Wave> waves(String path) {
+            if (!root.isSet(path)) {
+                return List.of();
+            }
+            if (!(root.get(path) instanceof List<?> entries)) {
+                problems.add(path + ": must be a list of waves (got '" + root.get(path) + "')");
+                return List.of();
+            }
+
+            List<NewcomerSettings.Wave> waves = new ArrayList<>();
+            for (int i = 0; i < entries.size(); i++) {
+                String wavePath = path + "[" + i + "]";
+                if (!(entries.get(i) instanceof Map<?, ?> entry)) {
+                    problems.add(wavePath + ": must have at-playtime and visits");
+                    waves.add(new NewcomerSettings.Wave(0, 1));     // keeps later paths aligned
+                    continue;
+                }
+                waves.add(new NewcomerSettings.Wave(
+                        durationSeconds(entry.get("at-playtime"), wavePath + ".at-playtime"),
+                        wholeNumber(entry.get("visits"), wavePath + ".visits")));
+            }
+            return waves;
+        }
+
+        /** {@code 30s}, {@code 3m} or {@code 1h}. */
+        private long durationSeconds(Object raw, String path) {
+            if (raw == null) {
+                problems.add(path + ": is required");
+                return 0L;
+            }
+            Matcher duration = DURATION.matcher(String.valueOf(raw).trim());
+            if (!duration.matches()) {
+                return problem(path, "a duration like 30s, 3m or 1h", raw, 0L);
+            }
+            long amount = Long.parseLong(duration.group(1));
+            return switch (duration.group(2).toLowerCase(Locale.ROOT)) {
+                case "h" -> amount * 3600;
+                case "m" -> amount * 60;
+                default -> amount;
+            };
+        }
+
+        private int wholeNumber(Object raw, String path) {
+            if (raw == null) {
+                problems.add(path + ": is required");
+                return 1;
+            }
+            return raw instanceof Integer value ? value : problem(path, "a whole number", raw, 1);
+        }
+
         /** Bukkit named constant (e.g. Particle or Sound) by its upper-case field name. */
         <T> T constant(String path, Class<T> type, T fallback) {
             if (!root.isSet(path)) {
@@ -188,7 +244,11 @@ public final class ConfigLoader {
         }
 
         private <T> T typeProblem(String path, String expected, T fallback) {
-            problems.add(path + ": must be " + expected + " (got '" + root.get(path) + "')");
+            return problem(path, expected, root.get(path), fallback);
+        }
+
+        private <T> T problem(String path, String expected, Object got, T fallback) {
+            problems.add(path + ": must be " + expected + " (got '" + got + "')");
             return fallback;
         }
     }

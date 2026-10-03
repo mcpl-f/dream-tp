@@ -15,6 +15,7 @@ import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlaytimeEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.condition.PlaytimeEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.finish.action.ReturnToOriginAction;
 import me.fulcanelly.dreamtp.dream.finish.action.StayAtLastPointAction;
@@ -25,11 +26,13 @@ import me.fulcanelly.dreamtp.dream.listeners.PlayerQuitListener;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.dream.selection.CyclicRandomPointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.LocalDatabase;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.commands.DreamPointCommands;
@@ -44,6 +47,7 @@ import org.incendo.cloud.execution.ExecutionCoordinator;
 import org.incendo.cloud.paper.LegacyPaperCommandManager;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -72,8 +76,9 @@ public final class DreamTpBootstrap {
             ShowcasePointRepository points = new ShowcasePointRepository(database.getConnection());
             PointVisitRepository visits = new PointVisitRepository(database.getConnection());
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
+            NewcomerWaveRepository completedWaves = new NewcomerWaveRepository(database.getConnection());
 
-            PlayerEligibilityStrategy eligibility = eligibilityStrategy(config.eligibility());
+            NewcomerWaves waves = new NewcomerWaves(config.newcomer());
             DreamMessageService messages = new DreamMessageService(catalog);
             schedule = new DreamSchedule(
                     plugin, config.schedule(), new CountdownPresenter(messages, config.schedule().countdownDisplay()));
@@ -81,15 +86,18 @@ public final class DreamTpBootstrap {
                     sessions,
                     points,
                     visits,
+                    completedWaves,
+                    waves,
+                    eligibilityStrategy(config.eligibility()),
                     selectionStrategy(config.pointSelection()),
-                    finishConditions(config.finish()),
+                    finishConditions(config.finish(), waves),
                     exitAction(config.finish()),
                     teleportStrategy(config.teleport()),
                     schedule,
                     plugin.getServer(),
                     plugin.getLogger());
 
-            registerListeners(config, eligibility, coordinator, schedule, messages);
+            registerListeners(config, coordinator, messages);
             registerCommands(points);
 
             return new DreamTpRuntime(coordinator, schedule, database);
@@ -132,11 +140,14 @@ public final class DreamTpBootstrap {
     }
 
     // Running out of points needs no condition: finite selection reports EXHAUSTED itself.
-    private List<DreamEndCondition> finishConditions(FinishSettings settings) {
-        return switch (settings.mode()) {
-            case POINTS_EXHAUSTED -> List.of();
-            case PLAYTIME -> List.of(new PlaytimeEndCondition(settings.maxPlaytimeHours()));
-        };
+    // The visit limit only ever matches newcomer waves, so it is harmless without them.
+    private List<DreamEndCondition> finishConditions(FinishSettings settings, NewcomerWaves waves) {
+        List<DreamEndCondition> conditions = new ArrayList<>();
+        if (settings.mode() == FinishSettings.Mode.PLAYTIME) {
+            conditions.add(new PlaytimeEndCondition(settings.maxPlaytimeHours()));
+        }
+        conditions.add(new VisitLimitEndCondition(waves));
+        return conditions;
     }
 
     private DreamExitAction exitAction(FinishSettings settings) {
@@ -155,13 +166,8 @@ public final class DreamTpBootstrap {
     }
 
     private void registerListeners(
-            DreamTpConfig config,
-            PlayerEligibilityStrategy eligibility,
-            DreamCoordinator coordinator,
-            DreamSchedule schedule,
-            DreamMessageService messages) {
-        plugin.getServer().getPluginManager().registerEvents(
-                new PlayerJoinListener(plugin, eligibility, coordinator, schedule), plugin);
+            DreamTpConfig config, DreamCoordinator coordinator, DreamMessageService messages) {
+        plugin.getServer().getPluginManager().registerEvents(new PlayerJoinListener(coordinator), plugin);
         plugin.getServer().getPluginManager().registerEvents(new PlayerQuitListener(coordinator), plugin);
         plugin.getServer().getPluginManager().registerEvents(
                 new DreamInteractionListener(

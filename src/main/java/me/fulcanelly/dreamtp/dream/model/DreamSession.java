@@ -1,7 +1,6 @@
 package me.fulcanelly.dreamtp.dream.model;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import me.fulcanelly.dreamtp.teleport.TeleportSequence;
 
@@ -11,7 +10,6 @@ import java.util.UUID;
  * One player's live dream. Held in memory by {@code DreamCoordinator} so hot paths (interaction
  * listeners, the periodic job) never need a database lookup; the repository only makes it durable.
  */
-@RequiredArgsConstructor
 public final class DreamSession {
 
     @Getter
@@ -19,6 +17,29 @@ public final class DreamSession {
 
     @Getter
     private final OriginalPosition original;
+
+    /** Position in {@code newcomer.waves} of the wave this dream is; null for a dream that is not a newcomer wave. */
+    @Getter
+    private final Integer newcomerWaveIndex;
+
+    /** Arrivals so far (durable, so a resumed dream keeps counting); written by the server thread only. */
+    @Getter
+    private volatile int visitsDone;
+
+    public DreamSession(UUID playerId, OriginalPosition original) {
+        this(playerId, original, null, 0);
+    }
+
+    public DreamSession(UUID playerId, OriginalPosition original, Integer newcomerWaveIndex, int visitsDone) {
+        this.playerId = playerId;
+        this.original = original;
+        this.newcomerWaveIndex = newcomerWaveIndex;
+        this.visitsDone = visitsDone;
+    }
+
+    public void recordArrival() {
+        visitsDone++;
+    }
 
     /** In-memory only: the point the player was just sent to, so the next pick doesn't repeat it. */
     @Getter

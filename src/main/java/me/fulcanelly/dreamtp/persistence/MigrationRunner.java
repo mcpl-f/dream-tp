@@ -30,6 +30,10 @@ public final class MigrationRunner {
             applyPointKeyAndDescription();
             markApplied(1);
         }
+        if (!applied.contains(2)) {
+            applyNewcomerWaves();
+            markApplied(2);
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -83,6 +87,21 @@ public final class MigrationRunner {
     private void applyPointKeyAndDescription() throws SQLException {
         execute("ALTER TABLE showcase_points RENAME COLUMN name TO point_key");
         execute("ALTER TABLE showcase_points ADD COLUMN description TEXT");
+    }
+
+    // A null newcomer_wave_index is a dream that is not a newcomer wave (e.g. a manual one).
+    private void applyNewcomerWaves() throws SQLException {
+        execute("ALTER TABLE dream_sessions ADD COLUMN newcomer_wave_index INTEGER");
+        execute("ALTER TABLE dream_sessions ADD COLUMN visits_done INTEGER NOT NULL DEFAULT 0");
+        execute("""
+                CREATE TABLE IF NOT EXISTS completed_newcomer_waves (
+                  player_uuid TEXT NOT NULL,
+                  wave_index INTEGER NOT NULL,
+                  completed_at INTEGER NOT NULL,
+
+                  PRIMARY KEY (player_uuid, wave_index)
+                )
+                """);
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

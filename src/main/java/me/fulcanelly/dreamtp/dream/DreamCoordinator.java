@@ -1,17 +1,22 @@
 package me.fulcanelly.dreamtp.dream;
 
 import lombok.RequiredArgsConstructor;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionContext;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionResult;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.wave.NewcomerWave;
+import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.teleport.TeleportOutcome;
@@ -20,12 +25,14 @@ import me.fulcanelly.dreamtp.teleport.TeleportStrategy;
 
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.Statistic;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -46,6 +53,11 @@ import java.util.logging.Logger;
  * first teleport arrived; quitting drops the live state (timers, hops) but keeps the durable dream and
  * visits, and rejoining rebuilds fresh live state from them - never an old partial countdown or hop.
  *
+ * Newcomer waves ({@link NewcomerWaves}) replace the single long dream: a wave is a short dream that
+ * ends after its configured visits and is then stored as completed. Once it is over, the player waits
+ * (playing normally) until the next not completed wave is due by playtime. Every chat line of such a dream
+ * carries its {@link VisitProgress}.
+ *
  * Callers (join listener, periodic job) are expected to catch {@link SQLException} the same
  * way existing commands in tg-bridge-boundary-guard / trust-me-bro do at the Bukkit-event
  * boundary - this class does not swallow it itself.
@@ -56,6 +68,9 @@ public final class DreamCoordinator {
     private final DreamSessionRepository sessions;
     private final ShowcasePointRepository points;
     private final PointVisitRepository visits;
+    private final NewcomerWaveRepository completedWaves;
+    private final NewcomerWaves waves;
+    private final PlayerEligibilityStrategy eligibility;
     private final PointSelectionStrategy selection;
     private final List<DreamEndCondition> endConditions;
     private final DreamExitAction exit;
@@ -70,24 +85,109 @@ public final class DreamCoordinator {
         return activeSessions.containsKey(player.getUniqueId());
     }
 
-    /** Whether this player left a dream unfinished (durable), e.g. by quitting - it should resume on rejoin. */
-    public boolean hasSavedDream(Player player) throws SQLException {
-        return activeSessions.containsKey(player.getUniqueId()) || sessions.findActive(player.getUniqueId()).isPresent();
+    /**
+     * A joining player counts down to the dream they left unfinished (it resumes even if they would no
+     * longer qualify), or - with newcomer waves - waits for the next wave, or otherwise to a new dream if eligible.
+     */
+    public void onJoin(Player player) {
+        Optional<DreamSession> saved = savedDream(player);
+        if (saved.isPresent()) {
+            schedule.initialCountdown(player, progressOf(saved.get()), () -> beginLogged(player));
+        } else if (waves.isEnabled()) {
+            try {
+                awaitNextWave(player);
+            } catch (SQLException e) {
+                logger.warning("DreamTP could not schedule " + player.getName() + "'s next wave: " + e.getMessage());
+            }
+        } else if (eligibility.isEligible(player)) {
+            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player));
+        }
+    }
+
+    // A failed lookup counts as "no saved dream": the player is then judged by eligibility alone.
+    private Optional<DreamSession> savedDream(Player player) {
+        DreamSession live = activeSessions.get(player.getUniqueId());
+        if (live != null) {
+            return Optional.of(live);
+        }
+        try {
+            return sessions.findActive(player.getUniqueId());
+        } catch (SQLException e) {
+            logger.warning("DreamTP could not check " + player.getName() + "'s saved dream: " + e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private void beginLogged(Player player) {
+        try {
+            beginOrContinue(player);
+        } catch (SQLException e) {
+            logger.warning("DreamTP failed to start a session for " + player.getName() + ": " + e.getMessage());
+        }
     }
 
     /**
      * Resumes the player's saved dream or starts a new one (capturing the return position), then moves
-     * to the next point. A new dream is not persisted until that first teleport arrives.
+     * to the next point. A new dream is not persisted until that first teleport arrives. With newcomer
+     * waves, a new dream is the first due wave not completed yet - and none is started if no wave is due.
      */
     public void beginOrContinue(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
         if (session == null) {
-            session = sessions.findActive(playerId)
-                    .orElseGet(() -> new DreamSession(playerId, capture(player.getLocation())));
+            session = resumeOrStart(player);
+            if (session == null) {
+                return;
+            }
             activeSessions.put(playerId, session);
         }
         nextPoint(player, session);
+    }
+
+    private DreamSession resumeOrStart(Player player) throws SQLException {
+        UUID playerId = player.getUniqueId();
+        Optional<DreamSession> saved = sessions.findActive(playerId);
+        if (saved.isPresent()) {
+            return saved.get();
+        }
+
+        OriginalPosition origin = capture(player.getLocation());
+        if (!waves.isEnabled()) {
+            return new DreamSession(playerId, origin);
+        }
+        Optional<NewcomerWave> due = waves.nextDue(playtimeTicks(player), completedWaves.completedBy(playerId));
+        if (due.isEmpty()) {
+            awaitNextWave(player);
+            return null;
+        }
+        return new DreamSession(playerId, origin, due.get().index(), 0);
+    }
+
+    // Playing normally until the next wave is due; the countdown to it starts then.
+    private void awaitNextWave(Player player) throws SQLException {
+        Optional<NewcomerWave> next = waves.nextPending(completedWaves.completedBy(player.getUniqueId()));
+        if (next.isEmpty()) {
+            return;
+        }
+        long ticksUntilDue = next.get().atPlaytimeTicks() - playtimeTicks(player);
+        schedule.waitThenCountdown(
+                player, ticksUntilDue, VisitProgress.of(0, next.get().visits()), () -> beginLogged(player));
+    }
+
+    private long playtimeTicks(Player player) {
+        return player.getStatistic(Statistic.PLAY_ONE_MINUTE);
+    }
+
+    /** Which visit of how many the player's dream is on; {@link VisitProgress#none()} if it has no known total. */
+    public VisitProgress progress(Player player) {
+        DreamSession session = activeSessions.get(player.getUniqueId());
+        return session == null ? VisitProgress.none() : progressOf(session);
+    }
+
+    private VisitProgress progressOf(DreamSession session) {
+        return waves.waveOf(session)
+                .map(wave -> VisitProgress.of(session.getVisitsDone(), wave.visits()))
+                .orElse(VisitProgress.none());
     }
 
     /** The player left: drop live state (timers, pending hops); the durable dream and visits stay. */
@@ -174,16 +274,18 @@ public final class DreamCoordinator {
 
         try {
             if (!session.isCommitted()) {
-                sessions.start(session.getPlayerId(), session.getOriginal());
+                sessions.start(session);
                 session.markCommitted();
             }
             visits.recordVisit(session.getPlayerId(), point.getId());
+            sessions.recordArrival(session.getPlayerId());
+            session.recordArrival();
             session.setLastPointId(point.getId());
         } catch (SQLException e) {
             logger.warning("DreamTP failed to save progress for " + player.getName() + ": " + e.getMessage());
         }
         if (player.isOnline()) {
-            schedule.reset(player, () -> nextPointLogged(player));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player));
         }
     }
 
@@ -195,13 +297,14 @@ public final class DreamCoordinator {
             session.cancelTeleport();
             schedule.cancel(player);
         } else if (player.isOnline()) {
-            schedule.reset(player, () -> nextPointLogged(player));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player));
         }
     }
 
     /**
      * Ends the dream: cancels any pending teleport, and (if the player ever arrived anywhere) runs the
-     * exit action and persists the end. A dream that never arrived has nothing to exit from or persist.
+     * exit action and persists the end - a newcomer wave also as completed, after which the player waits
+     * for the next one. A dream that never arrived has nothing to exit from or persist (and no wave to wait for).
      */
     public void endSession(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();
@@ -213,7 +316,13 @@ public final class DreamCoordinator {
         session.cancelTeleport();
         if (session.isCommitted()) {
             exit.finish(new DreamContext(player, session));
+            if (session.getNewcomerWaveIndex() != null) {
+                completedWaves.markCompleted(playerId, session.getNewcomerWaveIndex());
+            }
             sessions.end(playerId);
+            if (waves.isEnabled() && player.isOnline()) {
+                awaitNextWave(player);
+            }
         }
     }
 

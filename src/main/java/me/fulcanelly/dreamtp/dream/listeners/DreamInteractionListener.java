@@ -102,7 +102,7 @@ public final class DreamInteractionListener implements Listener {
 
     private void interrupt(Player player) {
         if (coordinator.interrupt(player)) {
-            player.sendMessage(messages.randomOnInterrupt(player));
+            player.sendMessage(coordinator.progress(player).prefixed(messages.randomOnInterrupt(player)));
         }
     }
 

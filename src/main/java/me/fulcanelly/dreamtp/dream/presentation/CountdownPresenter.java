@@ -2,6 +2,7 @@ package me.fulcanelly.dreamtp.dream.presentation;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings.CountdownDisplay;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 
 import org.bukkit.entity.Player;
 
@@ -16,12 +17,13 @@ public final class CountdownPresenter {
     private final DreamMessageService messages;
     private final CountdownDisplay display;
 
-    public void show(Player player, long secondsRemaining) {
+    /** The title stays as is; the chat line (also the fallback) carries the visit counter. */
+    public void show(Player player, long secondsRemaining, VisitProgress progress) {
         String text = messages.countdown(player, secondsRemaining);
         if (display == CountdownDisplay.TITLE) {
             player.sendTitle(text, "", TITLE_FADE_IN_TICKS, TITLE_STAY_TICKS, TITLE_FADE_OUT_TICKS);
         }
         // Chat is also the fallback for clients/players that hide titles.
-        player.sendMessage(text);
+        player.sendMessage(progress.prefixed(text));
     }
 }

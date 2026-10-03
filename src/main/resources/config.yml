@@ -18,6 +18,20 @@ finish:
   # Where the player ends up when the dream finishes: back where they were, or at the last point.
   exit-mode: return-origin # return-origin | stay
 
+# Newcomer waves: instead of one long dream, a few short ones as playtime grows (off while this is not set).
+# at-playtime makes a wave due; a wave ends after its visits and is stored as completed, and a due wave that
+# was missed is shown before a later one. A wave is identified by its position in the list, so only append
+# new waves. While set, it replaces eligibility.mode; finish.* still ends a wave early. Every chat line of a wave
+# dream is prefixed with "(visit/visits): ". Waves reuse the points, so prefer point-selection.mode: cyclic.
+# newcomer:
+#   waves:
+#     - at-playtime: 0m    # 30s | 3m | 1h
+#       visits: 3
+#     - at-playtime: 3m
+#       visits: 3
+#     - at-playtime: 10m
+#       visits: 3
+
 teleport:
   mode: hop # direct | hop
 

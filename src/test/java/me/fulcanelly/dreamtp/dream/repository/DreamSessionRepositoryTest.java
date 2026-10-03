@@ -1,6 +1,7 @@
 package me.fulcanelly.dreamtp.dream.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -38,7 +39,7 @@ class DreamSessionRepositoryTest {
 
     @Test
     void savedActiveDreamRoundTripsAsACommittedSession() throws SQLException {
-        repository.start(playerId, origin);
+        repository.start(new DreamSession(playerId, origin));
 
         DreamSession loaded = repository.findActive(playerId).orElseThrow();
 
@@ -49,7 +50,7 @@ class DreamSessionRepositoryTest {
 
     @Test
     void endedDreamIsNoLongerActive() throws SQLException {
-        repository.start(playerId, origin);
+        repository.start(new DreamSession(playerId, origin));
 
         repository.end(playerId);
 
@@ -64,12 +65,50 @@ class DreamSessionRepositoryTest {
     @Test
     void dreamsOfDifferentPlayersAreIndependent() throws SQLException {
         UUID other = UUID.randomUUID();
-        repository.start(playerId, origin);
-        repository.start(other, new OriginalPosition("world", 0, 64, 0, 0f, 0f));
+        repository.start(new DreamSession(playerId, origin));
+        repository.start(new DreamSession(other, new OriginalPosition("world", 0, 64, 0, 0f, 0f)));
 
         repository.end(playerId);
 
         assertTrue(repository.findActive(playerId).isEmpty());
         assertTrue(repository.findActive(other).isPresent());
+    }
+
+    /*
+     * wave dream:    start(wave 1) -> arrival -> arrival -> findActive = wave 1, 2 visits done
+     * manual dream:  start(no wave) -> findActive = no wave (newcomer_wave_index null)
+     */
+
+    @Test
+    void waveIndexAndVisitCountSurviveAQuitOrRestart() throws SQLException {
+        repository.start(new DreamSession(playerId, origin, 1, 0));
+        repository.recordArrival(playerId);
+        repository.recordArrival(playerId);
+
+        DreamSession loaded = repository.findActive(playerId).orElseThrow();
+
+        assertEquals(1, loaded.getNewcomerWaveIndex());
+        assertEquals(2, loaded.getVisitsDone());
+    }
+
+    @Test
+    void manualDreamHasNoWaveIndex() throws SQLException {
+        repository.start(new DreamSession(playerId, origin));
+
+        DreamSession loaded = repository.findActive(playerId).orElseThrow();
+
+        assertNull(loaded.getNewcomerWaveIndex());
+        assertEquals(0, loaded.getVisitsDone());
+    }
+
+    @Test
+    void aNewDreamStartsCountingFromZeroAgain() throws SQLException {
+        repository.start(new DreamSession(playerId, origin, 0, 0));
+        repository.recordArrival(playerId);
+        repository.end(playerId);
+
+        repository.start(new DreamSession(playerId, origin, 1, 0));
+
+        assertEquals(0, repository.findActive(playerId).orElseThrow().getVisitsDone());
     }
 }

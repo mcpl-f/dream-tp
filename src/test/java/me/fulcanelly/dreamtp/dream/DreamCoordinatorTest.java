@@ -1,6 +1,8 @@
 package me.fulcanelly.dreamtp.dream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -15,28 +17,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.Statistic;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionResult;
 import me.fulcanelly.dreamtp.dream.selection.PointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.teleport.TeleportOutcome;
@@ -52,6 +63,9 @@ class DreamCoordinatorTest {
     private final TeleportStrategy teleport = mock(TeleportStrategy.class);
     private final DreamSchedule schedule = mock(DreamSchedule.class);
     private final PointSelectionStrategy selection = mock(PointSelectionStrategy.class);
+    private final NewcomerWaveRepository completedWaves = mock(NewcomerWaveRepository.class);
+    private final PlayerEligibilityStrategy eligibility = mock(PlayerEligibilityStrategy.class);
+    private NewcomerWaves waves = new NewcomerWaves(new NewcomerSettings(List.of()));
     private final Server server = mock(Server.class);
     private final World world = mock(World.class);
     private final Player player = mock(Player.class);
@@ -80,8 +94,8 @@ class DreamCoordinatorTest {
 
     private DreamCoordinator coordinator(PointSelectionStrategy strategy, DreamEndCondition... conditions) {
         return new DreamCoordinator(
-                sessions, points, visits, strategy, List.of(conditions), exit, teleport, schedule, server,
-                Logger.getLogger("test"));
+                sessions, points, visits, completedWaves, waves, eligibility, strategy, List.of(conditions), exit,
+                teleport, schedule, server, Logger.getLogger("test"));
     }
 
     @Test
@@ -142,7 +156,7 @@ class DreamCoordinatorTest {
         coordinator.beginOrContinue(player);
 
         verify(exit, never()).finish(any());
-        verify(sessions, never()).start(any(), any());
+        verify(sessions, never()).start(any());
         verify(sessions, never()).end(any());
         assertFalse(coordinator.isActive(player));
     }
@@ -156,7 +170,7 @@ class DreamCoordinatorTest {
 
         verify(teleport, never()).teleport(any(), any(), any());
         verify(exit, never()).finish(any());
-        verify(sessions, never()).start(any(), any());
+        verify(sessions, never()).start(any());
         assertFalse(coordinator.isActive(player));
     }
 
@@ -230,7 +244,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(schedule).reset(eq(player), any(Runnable.class));
+        verify(schedule).reset(eq(player), any(), any(Runnable.class));
     }
 
     @Test
@@ -246,7 +260,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(schedule).reset(eq(player), any(Runnable.class));
+        verify(schedule).reset(eq(player), any(), any(Runnable.class));
     }
 
     @Test
@@ -261,7 +275,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(schedule, never()).reset(any(), any());
+        verify(schedule, never()).reset(any(), any(), any());
     }
 
     @Test
@@ -314,7 +328,7 @@ class DreamCoordinatorTest {
         coordinator(selection).beginOrContinue(player);
 
         verify(schedule, org.mockito.Mockito.atLeastOnce()).cancel(player);
-        verify(schedule, never()).reset(any(), any());
+        verify(schedule, never()).reset(any(), any(), any());
     }
 
     private void teleportAnswers(TeleportOutcome outcome) {
@@ -330,7 +344,7 @@ class DreamCoordinatorTest {
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
         when(player.isOnline()).thenReturn(true);
         when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
-            verify(sessions, never()).start(any(), any());   // still in flight: nothing durable yet
+            verify(sessions, never()).start(any());   // still in flight: nothing durable yet
             Consumer<TeleportOutcome> onFinished = invocation.getArgument(2);
             onFinished.accept(TeleportOutcome.ARRIVED);
             return new TeleportSequence();
@@ -338,7 +352,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(sessions).start(eq(player.getUniqueId()), any());
+        verify(sessions).start(any());
     }
 
     @Test
@@ -351,9 +365,9 @@ class DreamCoordinatorTest {
         coordinator.beginOrContinue(player);
 
         assertFalse(coordinator.isActive(player));
-        verify(sessions, never()).start(any(), any());
+        verify(sessions, never()).start(any());
         verify(visits, never()).recordVisit(any(), anyLong());
-        verify(schedule, never()).reset(any(), any());
+        verify(schedule, never()).reset(any(), any(), any());
     }
 
     @Test
@@ -380,7 +394,7 @@ class DreamCoordinatorTest {
         coordinator.beginOrContinue(player);
 
         assertTrue(coordinator.isActive(player));
-        verify(schedule).reset(eq(player), any(Runnable.class));
+        verify(schedule).reset(eq(player), any(), any(Runnable.class));
     }
 
     @Test
@@ -389,17 +403,11 @@ class DreamCoordinatorTest {
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
         DreamCoordinator coordinator = coordinator(selection);
 
-        assertTrue(coordinator.hasSavedDream(player));
         coordinator.beginOrContinue(player);
 
         assertTrue(coordinator.isActive(player));
         verify(teleport).teleport(eq(player), any(), any());
-        verify(sessions, never()).start(any(), any());
-    }
-
-    @Test
-    void playerWithoutASavedDreamHasNothingToResume() throws SQLException {
-        assertFalse(coordinator(selection).hasSavedDream(player));
+        verify(sessions, never()).start(any());
     }
 
     @Test
@@ -437,7 +445,7 @@ class DreamCoordinatorTest {
         callback.get().accept(TeleportOutcome.ARRIVED);
 
         verify(visits, never()).recordVisit(any(), anyLong());
-        verify(schedule, never()).reset(any(), any());
+        verify(schedule, never()).reset(any(), any(), any());
     }
 
     @Test
@@ -455,5 +463,253 @@ class DreamCoordinatorTest {
         verify(pending).cancel();
         assertFalse(coordinator.isActive(player));
         verify(sessions, never()).end(any());
+    }
+
+    /*
+     * A joining player:
+     *
+     *   saved dream            -> countdown -> resume it (even if no longer eligible)
+     *   no dream, eligible     -> countdown -> new dream
+     *   no dream, not eligible -> nothing
+     */
+
+    @Test
+    void eligiblePlayerGetsTheInitialCountdown() {
+        when(eligibility.isEligible(player)).thenReturn(true);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).initialCountdown(eq(player), eq(VisitProgress.none()), any(Runnable.class));
+    }
+
+    @Test
+    void ineligiblePlayerWithoutASavedDreamIsLeftAlone() {
+        when(eligibility.isEligible(player)).thenReturn(false);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    @Test
+    void playerWhoQuitMidDreamResumesEvenIfNoLongerEligible() throws SQLException {
+        saveDream();
+        when(eligibility.isEligible(player)).thenReturn(false);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).initialCountdown(eq(player), any(), any(Runnable.class));
+    }
+
+    @Test
+    void aFailedSavedDreamLookupFallsBackToEligibility() throws SQLException {
+        when(sessions.findActive(player.getUniqueId())).thenThrow(new SQLException("db down"));
+        when(eligibility.isEligible(player)).thenReturn(true);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).initialCountdown(eq(player), any(), any(Runnable.class));
+    }
+
+    /*
+     * Newcomer waves (intro: 0m, 2 visits / second: 3m, 3 visits / third: 10m, 3 visits):
+     *
+     *   join -> wait until the first not completed wave is due -> countdown -> wave dream
+     *        -> visits reached -> exit, wave stored as completed
+     *        -> wait until the next wave is due -> ...
+     */
+
+    private static NewcomerWaves threeWaves() {
+        return new NewcomerWaves(new NewcomerSettings(List.of(
+                new NewcomerSettings.Wave(0, 2),
+                new NewcomerSettings.Wave(3 * 60, 3),
+                new NewcomerSettings.Wave(10 * 60, 3))));
+    }
+
+    private static final long TICKS_PER_MINUTE = 20L * 60L;
+
+    private void playedMinutes(int minutes) {
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn((int) (minutes * TICKS_PER_MINUTE));
+    }
+
+    private DreamSession saveWaveDream(int waveIndex, int visitsDone) throws SQLException {
+        DreamSession saved = new DreamSession(
+                player.getUniqueId(), new OriginalPosition("world", 1, 65, 2, 0f, 0f), waveIndex, visitsDone);
+        saved.markCommitted();
+        when(sessions.findActive(player.getUniqueId())).thenReturn(Optional.of(saved));
+        return saved;
+    }
+
+    @Test
+    void newPlayerWaitsForTheFirstWaveWhichIsDueAtOnce() {
+        waves = threeWaves();
+        playedMinutes(0);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).waitThenCountdown(eq(player), eq(0L), eq(new VisitProgress(1, 2)), any(Runnable.class));
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    @Test
+    void playerBetweenWavesWaitsOnlyForTheRestOfThePlaytime() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(1);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
+
+        coordinator(selection).onJoin(player);
+
+        long twoMinutesLeft = 2 * TICKS_PER_MINUTE;
+        verify(schedule).waitThenCountdown(
+                eq(player), eq(twoMinutesLeft), eq(new VisitProgress(1, 3)), any(Runnable.class));
+    }
+
+    @Test
+    void playerWhoCompletedEveryWaveIsNeverDreamedAgain() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(30);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0, 1, 2));
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule, never()).waitThenCountdown(any(), anyLong(), any(), any());
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    /*
+     * playtime = 11m, intro = done, second = pending, third = pending
+     *    -> start second
+     */
+
+    @Test
+    void aMissedWaveIsShownBeforeALaterOne() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(11);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        teleportAnswers(TeleportOutcome.ARRIVED);
+        when(player.isOnline()).thenReturn(true);
+
+        coordinator(selection).beginOrContinue(player);
+
+        ArgumentCaptor<DreamSession> started = ArgumentCaptor.forClass(DreamSession.class);
+        verify(sessions).start(started.capture());
+        assertEquals(1, started.getValue().getNewcomerWaveIndex());
+    }
+
+    @Test
+    void aDreamWithoutWavesIsNotANewcomerWave() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        teleportAnswers(TeleportOutcome.ARRIVED);
+        when(player.isOnline()).thenReturn(true);
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        ArgumentCaptor<DreamSession> started = ArgumentCaptor.forClass(DreamSession.class);
+        verify(sessions).start(started.capture());
+        assertNull(started.getValue().getNewcomerWaveIndex());
+        assertEquals(VisitProgress.none(), coordinator.progress(player));
+    }
+
+    @Test
+    void noWaveDueYetStartsNoDreamAndKeepsWaiting() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(1);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        assertFalse(coordinator.isActive(player));
+        verify(teleport, never()).teleport(any(), any(), any());
+        verify(schedule).waitThenCountdown(eq(player), eq(2 * TICKS_PER_MINUTE), any(), any(Runnable.class));
+    }
+
+    /*
+     * intro (2 visits): arrive 1 -> arrive 2 -> next point asked -> limit reached -> exit
+     */
+
+    @Test
+    void everyArrivalIsCountedAndShownAsVisitXOfY() throws SQLException {
+        waves = threeWaves();
+        saveWaveDream(0, 1);
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        teleportAnswers(TeleportOutcome.ARRIVED);
+        when(player.isOnline()).thenReturn(true);
+
+        coordinator(selection, new VisitLimitEndCondition(waves)).beginOrContinue(player);
+
+        verify(sessions).recordArrival(player.getUniqueId());
+        verify(schedule).reset(eq(player), eq(new VisitProgress(2, 2)), any(Runnable.class));
+    }
+
+    @Test
+    void waveEndsAfterItsVisitsAndIsStoredAsCompleted() throws SQLException {
+        waves = threeWaves();
+        saveWaveDream(0, 2);
+        when(player.isOnline()).thenReturn(true);
+        playedMinutes(1);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
+        DreamCoordinator coordinator = coordinator(selection, new VisitLimitEndCondition(waves));
+
+        coordinator.beginOrContinue(player);
+
+        verify(teleport, never()).teleport(any(), any(), any());
+        verify(exit).finish(any(DreamContext.class));
+        verify(completedWaves).markCompleted(player.getUniqueId(), 0);
+        verify(sessions).end(player.getUniqueId());
+        assertFalse(coordinator.isActive(player));
+        // ...and the player now plays normally until "second" (3m) is due.
+        verify(schedule).waitThenCountdown(
+                eq(player), eq(2 * TICKS_PER_MINUTE), eq(new VisitProgress(1, 3)), any(Runnable.class));
+    }
+
+    @Test
+    void waveWithFewerVisitsDoneKeepsGoing() throws SQLException {
+        waves = threeWaves();
+        saveWaveDream(1, 2);        // "second" wants 3 visits
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+
+        coordinator(selection, new VisitLimitEndCondition(waves)).beginOrContinue(player);
+
+        verify(teleport).teleport(eq(player), any(), any());
+        verify(completedWaves, never()).markCompleted(any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void aWaveThatNeverArrivedIsNotCompletedAndDoesNotRetryInALoop() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(0);
+        when(player.isOnline()).thenReturn(true);
+        when(selection.select(any())).thenReturn(PointSelectionResult.exhausted());
+
+        coordinator(selection).beginOrContinue(player);
+
+        verify(completedWaves, never()).markCompleted(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(schedule, never()).waitThenCountdown(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void rejoiningAWaveMidWayResumesItWithItsVisitCount() throws SQLException {
+        waves = threeWaves();
+        saveWaveDream(1, 2);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).initialCountdown(eq(player), eq(new VisitProgress(2, 3)), any(Runnable.class));
+    }
+
+    @Test
+    void chatLinesOfAWaveCarryTheVisitCounter() throws SQLException {
+        waves = threeWaves();
+        saveWaveDream(1, 2);
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginOrContinue(player);
+
+        assertEquals(new VisitProgress(2, 3), coordinator.progress(player));
+        assertEquals("(2/3): Wake up.", coordinator.progress(player).prefixed("Wake up."));
     }
 }

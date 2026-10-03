@@ -2,6 +2,7 @@ package me.fulcanelly.dreamtp.dream.schedule;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 
 import org.bukkit.entity.Player;
@@ -18,11 +19,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * were somehow still queued.
  *
  * <pre>
- * reset(player, action):      interval-seconds -> countdown-seconds (shown) -> action
- * triggerNow(player, action): (cancels everything) -> next tick -> action
+ * reset(player, progress, action):             interval-seconds -> countdown-seconds (shown) -> action
+ * waitThenCountdown(player, delay, progress, action):  delay -> first-delay-seconds (shown) -> action
+ * triggerNow(player, action):                   (cancels everything) -> next tick -> action
  * </pre>
  *
  * The action decides what happens when the run is due (the coordinator moves the player on).
+ * The progress only decorates the chat line of the countdown (see {@link VisitProgress}).
  */
 @RequiredArgsConstructor
 public final class DreamSchedule {
@@ -36,14 +39,25 @@ public final class DreamSchedule {
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
 
     /** Count down {@code first-delay-seconds} (used after join), then run the action. */
-    public void initialCountdown(Player player, Runnable action) {
-        Run run = register(player, false);
+    public void initialCountdown(Player player, VisitProgress progress, Runnable action) {
+        Run run = register(player, false, progress);
         countdown(run, player, settings.firstDelaySeconds(), action);
     }
 
+    /** Like {@link #initialCountdown}, after waiting {@code delayTicks} (e.g. until the next newcomer wave is due). */
+    public void waitThenCountdown(Player player, long delayTicks, VisitProgress progress, Runnable action) {
+        if (delayTicks <= 0) {
+            initialCountdown(player, progress, action);
+            return;
+        }
+        Run run = register(player, false, progress);
+        run.task = plugin.getServer().getScheduler().runTaskLater(
+                plugin, () -> countdown(run, player, settings.firstDelaySeconds(), action), delayTicks);
+    }
+
     /** Starts a fresh interval (call after every successful arrival): wait, count down, then run the action. */
-    public void reset(Player player, Runnable action) {
-        Run run = register(player, false);
+    public void reset(Player player, VisitProgress progress, Runnable action) {
+        Run run = register(player, false, progress);
         run.task = plugin.getServer().getScheduler().runTaskLater(
                 plugin,
                 () -> countdown(run, player, settings.countdownSeconds(), action),
@@ -61,7 +75,7 @@ public final class DreamSchedule {
             return false;
         }
 
-        Run run = register(player, true);
+        Run run = register(player, true, VisitProgress.none());
         run.task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> fire(run, player, action), 1L);
         return true;
     }
@@ -79,8 +93,8 @@ public final class DreamSchedule {
     }
 
     // Replaces (and cancels) whatever this player had pending.
-    private Run register(Player player, boolean immediate) {
-        Run run = new Run(immediate);
+    private Run register(Player player, boolean immediate, VisitProgress progress) {
+        Run run = new Run(immediate, progress);
         Run previous = runs.put(player.getUniqueId(), run);
         if (previous != null) {
             previous.cancel();
@@ -101,7 +115,7 @@ public final class DreamSchedule {
             return;
         }
 
-        presenter.show(player, secondsRemaining);
+        presenter.show(player, secondsRemaining, run.progress);
         run.task = plugin.getServer().getScheduler().runTaskLater(
                 plugin, () -> countdown(run, player, secondsRemaining - 1, action), TICKS_PER_SECOND);
     }
@@ -117,11 +131,13 @@ public final class DreamSchedule {
     private static final class Run {
 
         final boolean immediate;
+        final VisitProgress progress;
         volatile boolean cancelled;
         BukkitTask task;
 
-        Run(boolean immediate) {
+        Run(boolean immediate, VisitProgress progress) {
             this.immediate = immediate;
+            this.progress = progress;
         }
 
         void cancel() {

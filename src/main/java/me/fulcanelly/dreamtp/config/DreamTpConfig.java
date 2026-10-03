@@ -3,6 +3,8 @@ package me.fulcanelly.dreamtp.config;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 
+import java.util.List;
+
 /**
  * Typed, validated view of config.yml. Components receive only the section they need
  * (e.g. {@link HopSettings}); nothing outside {@link ConfigLoader} reads raw YAML.
@@ -12,6 +14,7 @@ public record DreamTpConfig(
         EligibilitySettings eligibility,
         PointSelectionSettings pointSelection,
         FinishSettings finish,
+        NewcomerSettings newcomer,
         TeleportSettings teleport,
         ScheduleSettings schedule,
         InteractionSettings interaction) {
@@ -28,6 +31,11 @@ public record DreamTpConfig(
         public enum Mode { POINTS_EXHAUSTED, PLAYTIME }
 
         public enum ExitMode { RETURN_ORIGIN, STAY }
+    }
+
+    /** Empty {@code waves} means newcomer waves are off and the single-dream settings above apply. */
+    public record NewcomerSettings(List<Wave> waves) {
+        public record Wave(long atPlaytimeSeconds, int visits) {}
     }
 
     public record TeleportSettings(Mode mode, HopSettings hop, EffectsSettings effects) {

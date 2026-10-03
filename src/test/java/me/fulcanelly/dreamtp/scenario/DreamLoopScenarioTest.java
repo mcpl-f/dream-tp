@@ -32,15 +32,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
+import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.dream.selection.FiniteRandomPointSelectionStrategy;
+import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.support.FakeScheduler;
@@ -126,6 +131,9 @@ class DreamLoopScenarioTest {
         ScheduleSettings settings = new ScheduleSettings(0, 30, 3, ScheduleSettings.CountdownDisplay.CHAT);
         return new DreamCoordinator(
                 sessions, points, visits,
+                new NewcomerWaveRepository(connection),
+                new NewcomerWaves(new NewcomerSettings(List.of())),
+                mock(PlayerEligibilityStrategy.class),
                 new FiniteRandomPointSelectionStrategy(new Random(11)),
                 List.of(), exit, teleport,
                 lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),
@@ -173,15 +181,15 @@ class DreamLoopScenarioTest {
         dream.beginOrContinue(player);
 
         clock.advance(INTERVAL_TICKS + 20);             // countdown running: showed 3, then 2
-        verify(presenter).show(player, 3);
-        verify(presenter).show(player, 2);
+        verify(presenter).show(player, 3, VisitProgress.none());
+        verify(presenter).show(player, 2, VisitProgress.none());
 
         assertTrue(dream.interrupt(player));
         clock.advance(1);
         assertEquals(2, teleports.size());
         clock.advance(100);                             // the old countdown would have shown 1 and fired by now
 
-        verify(presenter, never()).show(player, 1);     // the old countdown never reached 1
+        verify(presenter, never()).show(player, 1, VisitProgress.none());     // the old countdown never reached 1
         assertEquals(2, teleports.size());
     }
 
@@ -339,7 +347,7 @@ class DreamLoopScenarioTest {
         var firstOrigin = sessions.findActive(playerId).orElseThrow().getOriginal();
         // Server restart: a brand-new coordinator knows nothing live, only the database.
         DreamCoordinator afterRestart = directCoordinator();
-        assertTrue(afterRestart.hasSavedDream(player));
+        assertTrue(sessions.findActive(playerId).isPresent());
         when(player.getLocation()).thenReturn(new Location(world, 999.5, 70, 999.5));   // where they rejoin
 
         afterRestart.beginOrContinue(player);

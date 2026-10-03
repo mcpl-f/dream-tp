@@ -3,6 +3,7 @@ package me.fulcanelly.dreamtp.config;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ public final class ConfigValidator {
             positive(problems, "finish.max-playtime-hours", finish.maxPlaytimeHours());
         }
 
+        newcomerWaves(problems, config.newcomer());
+
         HopSettings hop = config.teleport().hop();
         atLeast(problems, "teleport.hop.count", hop.count(), 1);
         atLeast(problems, "teleport.hop.radius", hop.radius(), 0);
@@ -35,6 +38,20 @@ public final class ConfigValidator {
         atLeast(problems, "schedule.countdown-seconds", schedule.countdownSeconds(), 0);
 
         return problems;
+    }
+
+    // Waves are picked in list order, so a later wave must not become due before an earlier one.
+    private void newcomerWaves(List<String> problems, NewcomerSettings newcomer) {
+        long previousAt = 0;
+        for (int i = 0; i < newcomer.waves().size(); i++) {
+            NewcomerSettings.Wave wave = newcomer.waves().get(i);
+            String path = "newcomer.waves[" + i + "]";
+            atLeast(problems, path + ".visits", wave.visits(), 1);
+            if (wave.atPlaytimeSeconds() < previousAt) {
+                problems.add(path + ".at-playtime: must not be earlier than the previous wave");
+            }
+            previousAt = wave.atPlaytimeSeconds();
+        }
     }
 
     private void positive(List<String> problems, String path, double value) {

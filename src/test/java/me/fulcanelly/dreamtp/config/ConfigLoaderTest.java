@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 
 @ExtendWith(BukkitRegistries.class)
@@ -204,6 +205,88 @@ class ConfigLoaderTest {
                 teleport: { mode: direct }
                 schedule: { countdown-display: chat }
                 """));
+    }
+
+    /*
+     * newcomer.waves:
+     *   - at-playtime: 0m, visits: 3   -> wave 0
+     *   - at-playtime: 3m, visits: 3   -> wave 1   (a wave is its position in the list)
+     *   - at-playtime: 1h, visits: 5   -> wave 2
+     */
+
+    @Test
+    void wavesAreReadInOrderWithDurationsInSeconds() {
+        DreamTpConfig config = parse("""
+                newcomer:
+                  waves:
+                    - at-playtime: 0m
+                      visits: 3
+                    - at-playtime: 3m
+                      visits: 3
+                    - at-playtime: 1h
+                      visits: 5
+                """);
+
+        assertEquals(
+                java.util.List.of(
+                        new NewcomerSettings.Wave(0, 3),
+                        new NewcomerSettings.Wave(180, 3),
+                        new NewcomerSettings.Wave(3600, 5)),
+                config.newcomer().waves());
+    }
+
+    @Test
+    void secondsAreAcceptedToo() {
+        DreamTpConfig config = parse("newcomer:\n  waves:\n    - { at-playtime: 45s, visits: 1 }\n");
+
+        assertEquals(java.util.List.of(new NewcomerSettings.Wave(45, 1)), config.newcomer().waves());
+    }
+
+    @Test
+    void noWavesConfiguredMeansTheFeatureIsOff() {
+        assertTrue(parse("").newcomer().waves().isEmpty());
+    }
+
+    @Test
+    void shippedConfigHasNoWavesUntilTheyAreUncommented() throws Exception {
+        try (Reader reader = new InputStreamReader(
+                getClass().getResourceAsStream("/config.yml"), StandardCharsets.UTF_8)) {
+            assertTrue(ConfigLoader.parse(YamlConfiguration.loadConfiguration(reader)).newcomer().waves().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'{ at-playtime: soon, visits: 3 }',newcomer.waves[0].at-playtime: must be a duration like 30s, 3m or 1h (got 'soon')",
+            "'{ at-playtime: 3, visits: 3 }',newcomer.waves[0].at-playtime: must be a duration",
+            "'{ visits: 3 }',newcomer.waves[0].at-playtime: is required",
+            "'{ at-playtime: 3m }',newcomer.waves[0].visits: is required",
+            "'{ at-playtime: 3m, visits: many }',newcomer.waves[0].visits: must be a whole number (got 'many')",
+            "'{ at-playtime: 3m, visits: 0 }',newcomer.waves[0].visits: must be at least 1 (got 0)",
+    })
+    void rejectsInvalidWaves(String wave, String expectedProblem) {
+        String message = message("newcomer:\n  waves:\n    - " + wave + "\n");
+
+        assertTrue(message.contains(expectedProblem), message);
+    }
+
+    @Test
+    void rejectsWavesThatAreNotAList() {
+        String message = message("newcomer:\n  waves: soon\n");
+
+        assertTrue(message.contains("newcomer.waves: must be a list of waves"), message);
+    }
+
+    @Test
+    void rejectsALaterWaveThatIsDueBeforeAnEarlierOne() {
+        String message = message("""
+                newcomer:
+                  waves:
+                    - { at-playtime: 10m, visits: 3 }
+                    - { at-playtime: 3m, visits: 3 }
+                """);
+
+        assertTrue(message.contains("newcomer.waves[1].at-playtime: must not be earlier than the previous wave"), message);
     }
 
     /** {@code a.b.c} / {@code v} -> nested YAML, so the tests can address keys by their full path. */

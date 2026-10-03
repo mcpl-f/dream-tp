@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.InteractionSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.model.VisitProgress;
 import me.fulcanelly.dreamtp.dream.presentation.DreamMessageService;
 
 class DreamInteractionListenerTest {
@@ -53,6 +54,7 @@ class DreamInteractionListenerTest {
         when(player.getGameMode()).thenReturn(GameMode.ADVENTURE);
         when(coordinator.isActive(player)).thenReturn(true);
         when(coordinator.interrupt(player)).thenReturn(true);
+        when(coordinator.progress(player)).thenReturn(VisitProgress.none());
         when(messages.randomOnInterrupt(player)).thenReturn("It was just a dream.");
     }
 
