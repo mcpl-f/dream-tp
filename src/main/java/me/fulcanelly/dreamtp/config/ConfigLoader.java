@@ -1,6 +1,7 @@
 package me.fulcanelly.dreamtp.config;
 
 import lombok.RequiredArgsConstructor;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.BedBouncesSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EffectsSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
@@ -20,10 +21,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -53,8 +56,13 @@ public final class ConfigLoader {
         DreamTpConfig config = new DreamTpConfig(
                 in.string("default-locale", "en"),
                 new EligibilitySettings(
-                        in.mode("eligibility.mode", EligibilitySettings.Mode.class, EligibilitySettings.Mode.PLAYTIME),
+                        in.modes("eligibility.mode", EligibilitySettings.Mode.class,
+                                EnumSet.of(EligibilitySettings.Mode.PLAYTIME)),
                         in.decimal("eligibility.max-playtime-hours", 2.0)),
+                new BedBouncesSettings(
+                        in.bool("bed-bounces.enabled", true),
+                        in.integer("bed-bounces.count", 3),
+                        in.integer("bed-bounces.max-gap-millis", 1200)),
                 new PointSelectionSettings(
                         in.mode("point-selection.mode", PointSelectionSettings.Mode.class,
                                 PointSelectionSettings.Mode.FINITE)),
@@ -163,17 +171,44 @@ public final class ConfigLoader {
             if (!root.isSet(path)) {
                 return fallback;
             }
-            String raw = String.valueOf(root.get(path));
+            return modeOf(path, type, root.get(path), fallback);
+        }
+
+        /** A list of kebab-case values (a single plain value counts as a list of one). */
+        <E extends Enum<E>> Set<E> modes(String path, Class<E> type, Set<E> fallback) {
+            if (!root.isSet(path)) {
+                return fallback;
+            }
+            Object raw = root.get(path);
+            List<?> items = raw instanceof List<?> list ? list : List.of(raw);
+            if (items.isEmpty()) {
+                problems.add(path + ": must list at least one mode (expected one of: " + expected(type) + ")");
+                return fallback;
+            }
+
+            Set<E> modes = EnumSet.noneOf(type);
+            for (Object item : items) {
+                E mode = modeOf(path, type, item, null);
+                if (mode != null) {
+                    modes.add(mode);
+                }
+            }
+            return modes.isEmpty() ? fallback : modes;
+        }
+
+        private <E extends Enum<E>> E modeOf(String path, Class<E> type, Object value, E fallback) {
+            String raw = String.valueOf(value);
             for (E constant : type.getEnumConstants()) {
                 if (kebab(constant).equals(raw.trim().toLowerCase(Locale.ROOT))) {
                     return constant;
                 }
             }
-            String expected = Arrays.stream(type.getEnumConstants())
-                    .map(ConfigLoader::kebab)
-                    .collect(Collectors.joining(", "));
-            problems.add(path + ": unknown value '" + raw + "' (expected one of: " + expected + ")");
+            problems.add(path + ": unknown value '" + raw + "' (expected one of: " + expected(type) + ")");
             return fallback;
+        }
+
+        private <E extends Enum<E>> String expected(Class<E> type) {
+            return Arrays.stream(type.getEnumConstants()).map(ConfigLoader::kebab).collect(Collectors.joining(", "));
         }
 
         /** {@code newcomer.waves}: a list of {@code {at-playtime: 3m, visits: 3}}; a wave is identified by its position. */

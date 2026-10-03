@@ -94,7 +94,7 @@ class DreamCoordinatorTest {
 
     private DreamCoordinator coordinator(PointSelectionStrategy strategy, DreamEndCondition... conditions) {
         return new DreamCoordinator(
-                sessions, points, visits, completedWaves, waves, eligibility, strategy, List.of(conditions), exit,
+                sessions, points, visits, completedWaves, waves, List.of(eligibility), strategy, List.of(conditions), exit,
                 teleport, schedule, server, Logger.getLogger("test"));
     }
 
@@ -711,5 +711,103 @@ class DreamCoordinatorTest {
 
         assertEquals(new VisitProgress(2, 3), coordinator.progress(player));
         assertEquals("(2/3): Wake up.", coordinator.progress(player).prefixed("Wake up."));
+    }
+
+    /*
+     * a join with several ways on (waves first, then first-join/playtime):
+     *
+     *   saved dream           -> resume it
+     *   wave still pending    -> wait for it
+     *   no wave left, eligible -> new plain dream
+     */
+
+    @Test
+    void waveIsAwaitedBeforeJoinEligibilityIsConsulted() {
+        waves = threeWaves();
+        playedMinutes(0);
+        when(eligibility.isEligible(player)).thenReturn(true);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).waitThenCountdown(eq(player), eq(0L), any(), any(Runnable.class));
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    @Test
+    void afterTheLastWaveJoinEligibilityDecides() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(30);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0, 1, 2));
+        when(eligibility.isEligible(player)).thenReturn(true);
+
+        coordinator(selection).onJoin(player);
+
+        verify(schedule).initialCountdown(eq(player), eq(VisitProgress.none()), any(Runnable.class));
+    }
+
+    /*
+     * bed bounces done
+     *    -> countdown -> manual dream (newcomer_wave_index = null, no visit counter)
+     *    -> ends -> not stored as a wave -> the player goes back to waiting for the next wave
+     *
+     * already dreaming (running or saved) -> ignored
+     */
+
+    private Runnable manualCountdownAction() {
+        ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
+        verify(schedule).initialCountdown(eq(player), eq(VisitProgress.none()), action.capture());
+        return action.getValue();
+    }
+
+    @Test
+    void manualEntryCountsDownToADreamThatIsNotANewcomerWave() throws SQLException {
+        waves = threeWaves();           // a wave is due right now, yet this one must not be it
+        playedMinutes(0);
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        teleportAnswers(TeleportOutcome.ARRIVED);
+        when(player.isOnline()).thenReturn(true);
+        DreamCoordinator coordinator = coordinator(selection);
+
+        coordinator.beginManual(player);
+        manualCountdownAction().run();
+
+        ArgumentCaptor<DreamSession> started = ArgumentCaptor.forClass(DreamSession.class);
+        verify(sessions).start(started.capture());
+        assertNull(started.getValue().getNewcomerWaveIndex());
+        assertEquals(VisitProgress.none(), coordinator.progress(player));
+    }
+
+    @Test
+    void manualEntryIsIgnoredWhileTheDreamIsRunning() throws SQLException {
+        when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
+        DreamCoordinator coordinator = coordinator(selection);
+        coordinator.beginOrContinue(player);
+
+        coordinator.beginManual(player);
+
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    @Test
+    void manualEntryIsIgnoredWhileADreamIsSaved() throws SQLException {
+        saveDream();
+
+        coordinator(selection).beginManual(player);
+
+        verify(schedule, never()).initialCountdown(any(), any(), any());
+    }
+
+    @Test
+    void endingAManualDreamStoresNoWaveAndResumesWaitingForTheNextOne() throws SQLException {
+        waves = threeWaves();
+        playedMinutes(1);
+        saveDream();                    // a plain (manual) dream, not a wave
+        when(player.isOnline()).thenReturn(true);
+        when(completedWaves.completedBy(player.getUniqueId())).thenReturn(Set.of(0));
+
+        coordinator(selection, context -> true).beginOrContinue(player);
+
+        verify(completedWaves, never()).markCompleted(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(schedule).waitThenCountdown(eq(player), eq(2 * TICKS_PER_MINUTE), any(), any(Runnable.class));
     }
 }

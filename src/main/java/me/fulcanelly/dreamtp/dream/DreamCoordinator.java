@@ -70,7 +70,7 @@ public final class DreamCoordinator {
     private final PointVisitRepository visits;
     private final NewcomerWaveRepository completedWaves;
     private final NewcomerWaves waves;
-    private final PlayerEligibilityStrategy eligibility;
+    private final List<PlayerEligibilityStrategy> eligibility;
     private final PointSelectionStrategy selection;
     private final List<DreamEndCondition> endConditions;
     private final DreamExitAction exit;
@@ -87,20 +87,27 @@ public final class DreamCoordinator {
 
     /**
      * A joining player counts down to the dream they left unfinished (it resumes even if they would no
-     * longer qualify), or - with newcomer waves - waits for the next wave, or otherwise to a new dream if eligible.
+     * longer qualify); otherwise they wait for the next newcomer wave, if any is left; otherwise they count
+     * down to a new dream if any join-time eligibility ({@code first-join}, {@code playtime}) holds.
      */
     public void onJoin(Player player) {
         Optional<DreamSession> saved = savedDream(player);
         if (saved.isPresent()) {
-            schedule.initialCountdown(player, progressOf(saved.get()), () -> beginLogged(player));
-        } else if (waves.isEnabled()) {
-            try {
-                awaitNextWave(player);
-            } catch (SQLException e) {
-                logger.warning("DreamTP could not schedule " + player.getName() + "'s next wave: " + e.getMessage());
-            }
-        } else if (eligibility.isEligible(player)) {
-            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player));
+            schedule.initialCountdown(player, progressOf(saved.get()), () -> beginLogged(player, false));
+        } else if (waves.isEnabled() && awaitNextWaveLogged(player)) {
+            return;
+        } else if (eligibility.stream().anyMatch(strategy -> strategy.isEligible(player))) {
+            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player, false));
+        }
+    }
+
+    /**
+     * A voluntary entry (e.g. the bed-bounce ritual): counts down to a plain dream, which is never a newcomer
+     * wave. Ignored while the player already has a dream, running or saved.
+     */
+    public void beginManual(Player player) {
+        if (savedDream(player).isEmpty()) {
+            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player, true));
         }
     }
 
@@ -118,9 +125,9 @@ public final class DreamCoordinator {
         }
     }
 
-    private void beginLogged(Player player) {
+    private void beginLogged(Player player, boolean manual) {
         try {
-            beginOrContinue(player);
+            begin(player, manual);
         } catch (SQLException e) {
             logger.warning("DreamTP failed to start a session for " + player.getName() + ": " + e.getMessage());
         }
@@ -132,10 +139,14 @@ public final class DreamCoordinator {
      * waves, a new dream is the first due wave not completed yet - and none is started if no wave is due.
      */
     public void beginOrContinue(Player player) throws SQLException {
+        begin(player, false);
+    }
+
+    private void begin(Player player, boolean manual) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
         if (session == null) {
-            session = resumeOrStart(player);
+            session = resumeOrStart(player, manual);
             if (session == null) {
                 return;
             }
@@ -144,7 +155,7 @@ public final class DreamCoordinator {
         nextPoint(player, session);
     }
 
-    private DreamSession resumeOrStart(Player player) throws SQLException {
+    private DreamSession resumeOrStart(Player player, boolean manual) throws SQLException {
         UUID playerId = player.getUniqueId();
         Optional<DreamSession> saved = sessions.findActive(playerId);
         if (saved.isPresent()) {
@@ -152,7 +163,7 @@ public final class DreamCoordinator {
         }
 
         OriginalPosition origin = capture(player.getLocation());
-        if (!waves.isEnabled()) {
+        if (manual || !waves.isEnabled()) {
             return new DreamSession(playerId, origin);
         }
         Optional<NewcomerWave> due = waves.nextDue(playtimeTicks(player), completedWaves.completedBy(playerId));
@@ -163,15 +174,25 @@ public final class DreamCoordinator {
         return new DreamSession(playerId, origin, due.get().index(), 0);
     }
 
-    // Playing normally until the next wave is due; the countdown to it starts then.
-    private void awaitNextWave(Player player) throws SQLException {
+    private boolean awaitNextWaveLogged(Player player) {
+        try {
+            return awaitNextWave(player);
+        } catch (SQLException e) {
+            logger.warning("DreamTP could not schedule " + player.getName() + "'s next wave: " + e.getMessage());
+            return false;
+        }
+    }
+
+    // Playing normally until the next wave is due; the countdown to it starts then. False if none is left.
+    private boolean awaitNextWave(Player player) throws SQLException {
         Optional<NewcomerWave> next = waves.nextPending(completedWaves.completedBy(player.getUniqueId()));
         if (next.isEmpty()) {
-            return;
+            return false;
         }
         long ticksUntilDue = next.get().atPlaytimeTicks() - playtimeTicks(player);
         schedule.waitThenCountdown(
-                player, ticksUntilDue, VisitProgress.of(0, next.get().visits()), () -> beginLogged(player));
+                player, ticksUntilDue, VisitProgress.of(0, next.get().visits()), () -> beginLogged(player, false));
+        return true;
     }
 
     private long playtimeTicks(Player player) {

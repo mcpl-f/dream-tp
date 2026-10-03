@@ -35,7 +35,6 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
@@ -133,7 +132,7 @@ class DreamLoopScenarioTest {
                 sessions, points, visits,
                 new NewcomerWaveRepository(connection),
                 new NewcomerWaves(new NewcomerSettings(List.of())),
-                mock(PlayerEligibilityStrategy.class),
+                List.of(),
                 new FiniteRandomPointSelectionStrategy(new Random(11)),
                 List.of(), exit, teleport,
                 lastSchedule = new DreamSchedule(clock.plugin(), settings, presenter),

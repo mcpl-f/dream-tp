@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
@@ -110,7 +109,7 @@ class NewcomerWaveScenarioTest {
         NewcomerWaves waves = new NewcomerWaves(new NewcomerSettings(List.of(
                 new NewcomerSettings.Wave(0, 2), new NewcomerSettings.Wave(180, 2))));
         dream = new DreamCoordinator(
-                sessions, points, visits, completedWaves, waves, mock(PlayerEligibilityStrategy.class),
+                sessions, points, visits, completedWaves, waves, List.of(),
                 new CyclicRandomPointSelectionStrategy(new Random(5)),
                 List.of(new VisitLimitEndCondition(waves)), exit,
                 new DirectTeleportStrategy(mock(TeleportEffects.class)),

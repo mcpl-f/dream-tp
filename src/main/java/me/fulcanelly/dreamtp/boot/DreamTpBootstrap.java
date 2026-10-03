@@ -6,10 +6,12 @@ import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
+import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlaytimeEligibilityStrategy;
@@ -19,6 +21,7 @@ import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.finish.action.ReturnToOriginAction;
 import me.fulcanelly.dreamtp.dream.finish.action.StayAtLastPointAction;
+import me.fulcanelly.dreamtp.dream.listeners.BedBounceListener;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
 import me.fulcanelly.dreamtp.dream.listeners.InteractionPolicy;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
@@ -78,7 +81,7 @@ public final class DreamTpBootstrap {
             DreamSessionRepository sessions = new DreamSessionRepository(database.getConnection());
             NewcomerWaveRepository completedWaves = new NewcomerWaveRepository(database.getConnection());
 
-            NewcomerWaves waves = new NewcomerWaves(config.newcomer());
+            NewcomerWaves waves = newcomerWaves(config);
             DreamMessageService messages = new DreamMessageService(catalog);
             schedule = new DreamSchedule(
                     plugin, config.schedule(), new CountdownPresenter(messages, config.schedule().countdownDisplay()));
@@ -88,7 +91,7 @@ public final class DreamTpBootstrap {
                     visits,
                     completedWaves,
                     waves,
-                    eligibilityStrategy(config.eligibility()),
+                    joinEligibility(config.eligibility()),
                     selectionStrategy(config.pointSelection()),
                     finishConditions(config.finish(), waves),
                     exitAction(config.finish()),
@@ -125,11 +128,22 @@ public final class DreamTpBootstrap {
         }
     }
 
-    private PlayerEligibilityStrategy eligibilityStrategy(EligibilitySettings settings) {
-        return switch (settings.mode()) {
-            case FIRST_JOIN -> new FirstJoinEligibilityStrategy();
-            case PLAYTIME -> new PlaytimeEligibilityStrategy(settings.maxPlaytimeHours());
-        };
+    // The modes that qualify a player on join; waves and bed bounces have their own triggers.
+    private List<PlayerEligibilityStrategy> joinEligibility(EligibilitySettings settings) {
+        List<PlayerEligibilityStrategy> strategies = new ArrayList<>();
+        if (settings.modes().contains(EligibilitySettings.Mode.FIRST_JOIN)) {
+            strategies.add(new FirstJoinEligibilityStrategy());
+        }
+        if (settings.modes().contains(EligibilitySettings.Mode.PLAYTIME)) {
+            strategies.add(new PlaytimeEligibilityStrategy(settings.maxPlaytimeHours()));
+        }
+        return strategies;
+    }
+
+    // Configured waves only count when eligibility.mode asks for them.
+    private NewcomerWaves newcomerWaves(DreamTpConfig config) {
+        boolean enabled = config.eligibility().modes().contains(EligibilitySettings.Mode.PLAYTIME_WAVES);
+        return new NewcomerWaves(enabled ? config.newcomer() : new NewcomerSettings(List.of()));
     }
 
     private PointSelectionStrategy selectionStrategy(PointSelectionSettings settings) {
@@ -169,6 +183,12 @@ public final class DreamTpBootstrap {
             DreamTpConfig config, DreamCoordinator coordinator, DreamMessageService messages) {
         plugin.getServer().getPluginManager().registerEvents(new PlayerJoinListener(coordinator), plugin);
         plugin.getServer().getPluginManager().registerEvents(new PlayerQuitListener(coordinator), plugin);
+        if (config.eligibility().modes().contains(EligibilitySettings.Mode.BED_BOUNCES_ENTRY)
+                && config.bedBounces().enabled()) {
+            BedBounceRitual ritual = new BedBounceRitual(config.bedBounces().count(), config.bedBounces().maxGapMillis());
+            plugin.getServer().getPluginManager().registerEvents(
+                    new BedBounceListener(coordinator, ritual, System::currentTimeMillis), plugin);
+        }
         plugin.getServer().getPluginManager().registerEvents(
                 new DreamInteractionListener(
                         plugin, new InteractionPolicy(config.interaction()), coordinator, messages),

@@ -1,5 +1,6 @@
 package me.fulcanelly.dreamtp.config;
 
+import me.fulcanelly.dreamtp.config.DreamTpConfig.BedBouncesSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
@@ -16,9 +17,17 @@ public final class ConfigValidator {
         List<String> problems = new ArrayList<>();
 
         EligibilitySettings eligibility = config.eligibility();
-        if (eligibility.mode() == EligibilitySettings.Mode.PLAYTIME) {
+        if (eligibility.modes().contains(EligibilitySettings.Mode.PLAYTIME)) {
             positive(problems, "eligibility.max-playtime-hours", eligibility.maxPlaytimeHours());
         }
+        if (eligibility.modes().contains(EligibilitySettings.Mode.PLAYTIME_WAVES)
+                && config.newcomer().waves().isEmpty()) {
+            problems.add("eligibility.mode: playtime-waves needs at least one wave in newcomer.waves");
+        }
+
+        BedBouncesSettings bounces = config.bedBounces();
+        atLeast(problems, "bed-bounces.count", bounces.count(), 1);
+        atLeast(problems, "bed-bounces.max-gap-millis", bounces.maxGapMillis(), 1);
 
         FinishSettings finish = config.finish();
         if (finish.mode() == FinishSettings.Mode.PLAYTIME) {

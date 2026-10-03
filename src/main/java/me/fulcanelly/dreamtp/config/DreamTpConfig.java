@@ -4,6 +4,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Typed, validated view of config.yml. Components receive only the section they need
@@ -12,6 +13,7 @@ import java.util.List;
 public record DreamTpConfig(
         String defaultLocale,
         EligibilitySettings eligibility,
+        BedBouncesSettings bedBounces,
         PointSelectionSettings pointSelection,
         FinishSettings finish,
         NewcomerSettings newcomer,
@@ -19,9 +21,13 @@ public record DreamTpConfig(
         ScheduleSettings schedule,
         InteractionSettings interaction) {
 
-    public record EligibilitySettings(Mode mode, double maxPlaytimeHours) {
-        public enum Mode { FIRST_JOIN, PLAYTIME }
+    /** The ways a player gets a dream; any listed one is enough. {@code maxPlaytimeHours} belongs to {@code PLAYTIME}. */
+    public record EligibilitySettings(Set<Mode> modes, double maxPlaytimeHours) {
+        public enum Mode { FIRST_JOIN, PLAYTIME, PLAYTIME_WAVES, BED_BOUNCES_ENTRY }
     }
+
+    /** The bed-bounce ritual: {@code count} bounces on one bed, each at most {@code maxGapMillis} after the previous. */
+    public record BedBouncesSettings(boolean enabled, int count, long maxGapMillis) {}
 
     public record PointSelectionSettings(Mode mode) {
         public enum Mode { FINITE, CYCLIC }

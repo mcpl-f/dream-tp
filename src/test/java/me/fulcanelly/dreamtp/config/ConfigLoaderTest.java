@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -19,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import me.fulcanelly.dreamtp.support.BukkitRegistries;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.BedBouncesSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.NewcomerSettings;
@@ -50,7 +52,8 @@ class ConfigLoaderTest {
             DreamTpConfig config = ConfigLoader.parse(root);
 
             assertEquals("ru", config.defaultLocale());
-            assertEquals(EligibilitySettings.Mode.PLAYTIME, config.eligibility().mode());
+            assertEquals(Set.of(EligibilitySettings.Mode.PLAYTIME), config.eligibility().modes());
+            assertEquals(new BedBouncesSettings(true, 3, 1200), config.bedBounces());
             assertEquals(2.0, config.eligibility().maxPlaytimeHours());
             assertEquals(FinishSettings.Mode.POINTS_EXHAUSTED, config.finish().mode());
             assertEquals(FinishSettings.ExitMode.RETURN_ORIGIN, config.finish().exitMode());
@@ -287,6 +290,78 @@ class ConfigLoaderTest {
                 """);
 
         assertTrue(message.contains("newcomer.waves[1].at-playtime: must not be earlier than the previous wave"), message);
+    }
+
+    /*
+     * eligibility.mode: [playtime-waves, bed-bounces-entry]   -> both ways are on
+     * eligibility.mode: playtime                              -> a plain value is a list of one
+     */
+
+    @Test
+    void eligibilityModeIsAListOfWays() {
+        DreamTpConfig config = parse("eligibility:\n  mode: [playtime-waves, bed-bounces-entry]\n"
+                + "newcomer:\n  waves:\n    - { at-playtime: 0m, visits: 3 }\n");
+
+        assertEquals(
+                Set.of(EligibilitySettings.Mode.PLAYTIME_WAVES, EligibilitySettings.Mode.BED_BOUNCES_ENTRY),
+                config.eligibility().modes());
+    }
+
+    @Test
+    void aPlainEligibilityModeStillWorksAsAListOfOne() {
+        assertEquals(
+                Set.of(EligibilitySettings.Mode.FIRST_JOIN),
+                parse("eligibility:\n  mode: first-join\n").eligibility().modes());
+    }
+
+    @Test
+    void eligibilityDefaultsToPlaytime() {
+        assertEquals(Set.of(EligibilitySettings.Mode.PLAYTIME), parse("").eligibility().modes());
+    }
+
+    @Test
+    void rejectsAnUnknownWayInTheList() {
+        String message = message("eligibility:\n  mode: [first-join, sleeping]\n");
+
+        assertTrue(message.contains("eligibility.mode: unknown value 'sleeping'"), message);
+        assertTrue(message.contains("bed-bounces-entry") && message.contains("playtime-waves"), message);
+    }
+
+    @Test
+    void rejectsAnEmptyList() {
+        String message = message("eligibility:\n  mode: []\n");
+
+        assertTrue(message.contains("eligibility.mode: must list at least one mode"), message);
+    }
+
+    @Test
+    void playtimeWavesNeedConfiguredWaves() {
+        String message = message("eligibility:\n  mode: [playtime-waves]\n");
+
+        assertTrue(message.contains("eligibility.mode: playtime-waves needs at least one wave in newcomer.waves"), message);
+    }
+
+    @Test
+    void playtimeThresholdIsCheckedOnlyWhenPlaytimeIsListed() {
+        assertDoesNotThrow(() -> parse("eligibility:\n  mode: [first-join]\n  max-playtime-hours: 0\n"));
+        assertTrue(message("eligibility:\n  mode: [first-join, playtime]\n  max-playtime-hours: 0\n")
+                .contains("eligibility.max-playtime-hours: must be greater than 0"));
+    }
+
+    @Test
+    void bedBouncesAreReadFromTheirOwnSection() {
+        DreamTpConfig config = parse("bed-bounces:\n  enabled: false\n  count: 5\n  max-gap-millis: 800\n");
+
+        assertEquals(new BedBouncesSettings(false, 5, 800), config.bedBounces());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "bed-bounces.count,0,at least 1",
+            "bed-bounces.max-gap-millis,0,at least 1",
+    })
+    void rejectsOutOfRangeBedBounces(String path, String value, String expected) {
+        assertTrue(message(nested(path, value)).contains(path + ": must be " + expected), path);
     }
 
     /** {@code a.b.c} / {@code v} -> nested YAML, so the tests can address keys by their full path. */
