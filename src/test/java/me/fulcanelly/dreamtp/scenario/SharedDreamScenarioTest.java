@@ -60,6 +60,7 @@ import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.model.ShowcasePoint;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.support.FakeScheduler;
+import me.fulcanelly.dreamtp.support.VisitLog;
 import me.fulcanelly.dreamtp.teleport.DirectTeleportStrategy;
 import me.fulcanelly.dreamtp.teleport.TeleportEffects;
 
@@ -194,6 +195,11 @@ class SharedDreamScenarioTest {
         return all.get(all.size() - 1);
     }
 
+    // What triggered each of the player's visits, oldest first (the debug column of the event log).
+    private List<String> reasonsOf(Player player) throws SQLException {
+        return VisitLog.reasons(connection, player.getUniqueId());
+    }
+
     private int teleportsOf(Player player) {
         return teleports.get(player).size();
     }
@@ -226,6 +232,8 @@ class SharedDreamScenarioTest {
         assertEquals(Map.of(idOf("castle"), 1), visitsOf(b));
         assertEquals(Map.of(idOf("castle"), 1), visitsOf(a), "the sleeper gets no new visit");
         assertEquals(1, selections.size(), "the entrant was not sent through point selection");
+        assertEquals(List.of("shared_dream_join"), reasonsOf(b));
+        assertEquals(List.of("join_eligibility"), reasonsOf(a));
     }
 
     @Test
@@ -320,6 +328,8 @@ class SharedDreamScenarioTest {
         assertEquals(sleeperTeleports, teleportsOf(s), "only the triggerer moves");
         assertEquals(selectionsSoFar, selections.size(), "no plain selection was needed");
         assertEquals(Map.of(idOf("castle"), 1, idOf("church"), 1), visitsOf(m));
+        assertEquals(List.of("shared_dream_join", "shared_dream_meet"), reasonsOf(m));
+        assertEquals(List.of("join_eligibility", "interaction"), reasonsOf(s));
     }
 
     @Test
@@ -337,6 +347,7 @@ class SharedDreamScenarioTest {
 
         assertEquals(spotOf("bridge"), lastTeleportOf(m));
         assertEquals(1, teleportsOf(s));
+        assertEquals(List.of("shared_dream_join", "interaction"), reasonsOf(m));
     }
 
     /*
@@ -377,6 +388,7 @@ class SharedDreamScenarioTest {
             if (mover != target) {
                 assertEquals(standing.get(target), lastTeleportOf(mover));
                 assertEquals(3, teleportsOf(mover));
+                assertEquals("shared_dream_gather", reasonsOf(mover).get(2));
             }
         }
         assertEquals(selectionsSoFar, selections.size(), "no plain selection was needed");
@@ -400,6 +412,8 @@ class SharedDreamScenarioTest {
         assertEquals(spotOf("church"), lastTeleportOf(s1));
         assertEquals(spotOf("church"), lastTeleportOf(s2));
         assertEquals(Map.of(idOf("castle"), 1, idOf("church"), 1), visitsOf(s2));
+        assertEquals(List.of("join_eligibility", "shared_dream_all"), reasonsOf(s1));
+        assertEquals(List.of("shared_dream_join", "shared_dream_all"), reasonsOf(s2));
     }
 
     @Test
@@ -559,6 +573,7 @@ class SharedDreamScenarioTest {
         assertEquals(spotOf("church"), lastTeleportOf(s1));
         assertEquals(spotOf("church"), lastTeleportOf(s2));
         assertEquals(selectionsSoFar + 1, selections.size(), "S2's own timer was replaced, not run as well");
+        assertEquals(List.of("join_eligibility", "shared_dream_all"), reasonsOf(s1));
         assertNotEquals(0, clock.pending());
     }
 }

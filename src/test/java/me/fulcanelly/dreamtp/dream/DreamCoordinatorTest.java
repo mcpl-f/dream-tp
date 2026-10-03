@@ -42,6 +42,7 @@ import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
@@ -182,7 +183,7 @@ class DreamCoordinatorTest {
         when(selection.select(any())).thenReturn(PointSelectionResult.point(castle));
         when(teleport.teleport(any(), any(), any())).thenAnswer(invocation -> {
             // The sequence is under way: nothing may be committed yet.
-            verify(visits, never()).recordVisit(any(), anyLong());
+            verify(visits, never()).recordVisit(any(), anyLong(), any());
             Consumer<TeleportOutcome> onFinished = invocation.getArgument(2);
             onFinished.accept(TeleportOutcome.ARRIVED);
             return new TeleportSequence();
@@ -190,7 +191,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(visits).recordVisit(player.getUniqueId(), 1L);
+        verify(visits).recordVisit(player.getUniqueId(), 1L, VisitReason.JOIN_ELIGIBILITY);
     }
 
     @Test
@@ -204,7 +205,7 @@ class DreamCoordinatorTest {
 
         coordinator(selection).beginOrContinue(player);
 
-        verify(visits, never()).recordVisit(any(), anyLong());
+        verify(visits, never()).recordVisit(any(), anyLong(), any());
     }
 
     @Test
@@ -369,7 +370,7 @@ class DreamCoordinatorTest {
 
         assertFalse(coordinator.isActive(player));
         verify(sessions, never()).start(any());
-        verify(visits, never()).recordVisit(any(), anyLong());
+        verify(visits, never()).recordVisit(any(), anyLong(), any());
         verify(schedule, never()).reset(any(), any(), any());
     }
 
@@ -447,7 +448,7 @@ class DreamCoordinatorTest {
         coordinator.onQuit(player);
         callback.get().accept(TeleportOutcome.ARRIVED);
 
-        verify(visits, never()).recordVisit(any(), anyLong());
+        verify(visits, never()).recordVisit(any(), anyLong(), any());
         verify(schedule, never()).reset(any(), any(), any());
     }
 

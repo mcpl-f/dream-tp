@@ -15,8 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.dreamtp.dream.model.PointVisit;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
+import me.fulcanelly.dreamtp.support.VisitLog;
 
 /*
  * player A arrives: castle -> church -> castle -> bridge      (every arrival is its own event)
@@ -25,6 +27,9 @@ import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
  *    -> last 10:                bridge, castle, church, castle   (never more than happened)
  *
  * visits that share one millisecond keep their arrival order (event id breaks the tie)
+ *
+ * every event also writes down what triggered it, e.g. "timer" or "shared_dream_join" (for debugging only);
+ * an event from before that column existed says "unknown"
  *
  * before the event log existed: castle x7 as a bare counter (no order, no times)
  *    -> those 7 still count
@@ -69,20 +74,20 @@ class PointVisitRepositoryTest {
 
     @Test
     void everyArrivalIsCountedEvenAtAPointVisitedBefore() throws SQLException {
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(playerId, church);
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(playerId, bridge);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(playerId, church, VisitReason.TIMER);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(playerId, bridge, VisitReason.TIMER);
 
         assertEquals(Map.of(castle, 2, church, 1, bridge, 1), repository.visitCountsFor(playerId));
     }
 
     @Test
     void recentVisitsAreNewestFirstAndCappedByTheLimit() throws SQLException {
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(playerId, church);
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(playerId, bridge);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(playerId, church, VisitReason.TIMER);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(playerId, bridge, VisitReason.TIMER);
 
         assertEquals(List.of(bridge, castle), recentPointIds(playerId, 2));
         assertEquals(List.of(bridge, castle, church, castle), recentPointIds(playerId, 10));
@@ -90,7 +95,7 @@ class PointVisitRepositoryTest {
 
     @Test
     void recentVisitsWithNothingToAskForAreEmpty() throws SQLException {
-        repository.recordVisit(playerId, castle);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
 
         assertTrue(repository.recentVisits(playerId, 0).isEmpty());
         assertTrue(repository.recentVisits(playerId, -1).isEmpty());
@@ -99,7 +104,7 @@ class PointVisitRepositoryTest {
     @Test
     void visitIsStampedWithTheMomentItWasRecorded() throws SQLException {
         long before = System.currentTimeMillis();
-        repository.recordVisit(playerId, castle);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
         long after = System.currentTimeMillis();
 
         long visitedAt = repository.recentVisits(playerId, 1).get(0).visitedAt();
@@ -121,8 +126,8 @@ class PointVisitRepositoryTest {
     @Test
     void playersAreIndependent() throws SQLException {
         UUID other = UUID.randomUUID();
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(other, church);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(other, church, VisitReason.TIMER);
 
         assertEquals(Map.of(castle, 1), repository.visitCountsFor(playerId));
         assertEquals(List.of(church), recentPointIds(other, 5));
@@ -135,11 +140,27 @@ class PointVisitRepositoryTest {
         assertEquals(Map.of(castle, 7), repository.visitCountsFor(playerId));
         assertTrue(repository.recentVisits(playerId, 10).isEmpty(), "the old counter has no real history to show");
 
-        repository.recordVisit(playerId, castle);
-        repository.recordVisit(playerId, church);
+        repository.recordVisit(playerId, castle, VisitReason.TIMER);
+        repository.recordVisit(playerId, church, VisitReason.TIMER);
 
         assertEquals(Map.of(castle, 8, church, 1), repository.visitCountsFor(playerId));
         assertEquals(List.of(church, castle), recentPointIds(playerId, 10));
+    }
+
+    @Test
+    void everyVisitWritesDownWhatTriggeredIt() throws SQLException {
+        repository.recordVisit(playerId, castle, VisitReason.PLANNED_WAVE);
+        repository.recordVisit(playerId, church, VisitReason.TIMER);
+        repository.recordVisit(playerId, castle, VisitReason.SHARED_DREAM_JOIN);
+
+        assertEquals(List.of("planned_wave", "timer", "shared_dream_join"), VisitLog.reasons(connection, playerId));
+    }
+
+    @Test
+    void anEventLoggedBeforeTheReasonColumnExistedSaysUnknown() throws SQLException {
+        insertEvent(playerId, castle, 1_000L);              // no reason given: what the old code wrote
+
+        assertEquals(List.of("unknown"), VisitLog.reasons(connection, playerId));
     }
 
     private void insertEvent(UUID player, long pointId, long visitedAt) throws SQLException {

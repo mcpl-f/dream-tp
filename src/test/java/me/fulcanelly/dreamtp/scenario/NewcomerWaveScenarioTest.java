@@ -48,6 +48,7 @@ import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.support.FakeScheduler;
+import me.fulcanelly.dreamtp.support.VisitLog;
 import me.fulcanelly.dreamtp.teleport.DirectTeleportStrategy;
 import me.fulcanelly.dreamtp.teleport.TeleportEffects;
 
@@ -190,6 +191,30 @@ class NewcomerWaveScenarioTest {
 
         clock.advance(1);                               // now it is "second", not "intro" again
         assertEquals(1, activeWave());
+    }
+
+    /*
+     * wave starts on join       -> visit 1: planned_wave
+     *   its timer runs out      -> visit 2: timer
+     * (another run) quit mid-wave, rejoin -> the next visit: resume
+     */
+
+    @Test
+    void aWavesVisitsRememberWhatTriggeredThem() throws SQLException {
+        dream.onJoin(player);
+        clock.advance(DUE_TICKS);
+
+        assertEquals(List.of("planned_wave", "timer"), VisitLog.reasons(connection, playerId));
+    }
+
+    @Test
+    void theVisitAfterRejoiningAWaveIsLabelledResume() throws SQLException {
+        dream.onJoin(player);
+        dream.onQuit(player);
+
+        dream.onJoin(player);
+
+        assertEquals(List.of("planned_wave", "resume"), VisitLog.reasons(connection, playerId));
     }
 
     @Test

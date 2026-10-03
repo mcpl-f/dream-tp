@@ -25,6 +25,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.SharedDreamsSettings.Transitio
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
@@ -73,7 +74,7 @@ class SharedDreamsTest {
     private DreamContext sleeper(long lastArrivalMillis, long... arrivedAt) throws SQLException {
         DreamSession session = new DreamSession(UUID.randomUUID(), origin);
         for (long pointId : arrivedAt) {
-            visits.recordVisit(session.getPlayerId(), pointId);
+            visits.recordVisit(session.getPlayerId(), pointId, VisitReason.TIMER);
             session.recordArrival();
             session.setLastPointId(pointId);
         }
@@ -170,11 +171,11 @@ class SharedDreamsTest {
     @Test
     void recentPointsNeverReachIntoAnEarlierDreamOfTheSamePlayer() throws SQLException {
         UUID playerId = UUID.randomUUID();
-        visits.recordVisit(playerId, castle);
-        visits.recordVisit(playerId, church);
-        visits.recordVisit(playerId, tower);
+        visits.recordVisit(playerId, castle, VisitReason.TIMER);
+        visits.recordVisit(playerId, church, VisitReason.TIMER);
+        visits.recordVisit(playerId, tower, VisitReason.TIMER);
         DreamSession current = new DreamSession(playerId, origin);
-        visits.recordVisit(playerId, bridge);
+        visits.recordVisit(playerId, bridge, VisitReason.TIMER);
         current.recordArrival();
         current.setLastPointId(bridge);
         DreamContext b = new DreamContext(mock(Player.class), current);

@@ -2,12 +2,14 @@ package me.fulcanelly.dreamtp.dream.repository;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.dream.model.PointVisit;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -41,13 +43,15 @@ public final class PointVisitRepository {
         return result;
     }
 
-    public synchronized void recordVisit(UUID playerId, long pointId) throws SQLException {
+    /** {@code reason} is only written down (lower-case) so a visit can be explained when debugging. */
+    public synchronized void recordVisit(UUID playerId, long pointId, VisitReason reason) throws SQLException {
         try (var statement = connection.prepareStatement("""
-                INSERT INTO point_visit_events(player_uuid, point_id, visited_at) VALUES (?, ?, ?)
+                INSERT INTO point_visit_events(player_uuid, point_id, visited_at, reason) VALUES (?, ?, ?, ?)
                 """)) {
             statement.setString(1, playerId.toString());
             statement.setLong(2, pointId);
             statement.setLong(3, System.currentTimeMillis());
+            statement.setString(4, reason.name().toLowerCase(Locale.ROOT));
             statement.executeUpdate();
         }
     }

@@ -9,6 +9,7 @@ import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
 import me.fulcanelly.dreamtp.dream.repository.PointVisitRepository;
@@ -90,9 +91,6 @@ public final class DreamCoordinator {
 
     private final Map<UUID, DreamSession> activeSessions = new ConcurrentHashMap<>();
 
-    /** Why a player is moved on: an interaction (trigger) or a due timer; the first teleport of a dream is an entry either way. */
-    private enum Transition { TRIGGER, TIMER }
-
     /** Where a transition sends a player: the point that counts as visited, and the spot they are teleported to. */
     private record Destination(ShowcasePoint point, Location location) {}
 
@@ -160,14 +158,27 @@ public final class DreamCoordinator {
     private void begin(Player player, boolean manual) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
+        VisitReason cause = VisitReason.TIMER;      // an already live dream is simply moved on
         if (session == null) {
             session = resumeOrStart(player, manual);
             if (session == null) {
                 return;
             }
+            cause = entryReason(session, manual);
             activeSessions.put(playerId, session);
         }
-        nextPoint(player, session, Transition.TIMER);
+        nextPoint(player, session, cause);
+    }
+
+    // Why this dream's first teleport happens: a saved dream is always committed, a brand-new one is not.
+    private VisitReason entryReason(DreamSession session, boolean manual) {
+        if (session.isCommitted()) {
+            return VisitReason.RESUME;
+        }
+        if (manual) {
+            return VisitReason.MANUAL_ENTRY_BED;
+        }
+        return session.getNewcomerWaveIndex() != null ? VisitReason.PLANNED_WAVE : VisitReason.JOIN_ELIGIBILITY;
     }
 
     private DreamSession resumeOrStart(Player player, boolean manual) throws SQLException {
@@ -247,22 +258,22 @@ public final class DreamCoordinator {
      */
     public boolean interrupt(Player player) {
         return isActive(player)
-                && schedule.triggerNow(player, () -> nextPointLogged(player, Transition.TRIGGER));
+                && schedule.triggerNow(player, () -> nextPointLogged(player, VisitReason.INTERACTION));
     }
 
-    private void nextPointLogged(Player player, Transition transition) {
+    private void nextPointLogged(Player player, VisitReason cause) {
         DreamSession session = activeSessions.get(player.getUniqueId());
         if (session == null) {
             return;
         }
         try {
-            nextPoint(player, session, transition);
+            nextPoint(player, session, cause);
         } catch (SQLException e) {
             logger.warning("DreamTP failed to move " + player.getName() + " on: " + e.getMessage());
         }
     }
 
-    private void nextPoint(Player player, DreamSession session, Transition transition) throws SQLException {
+    private void nextPoint(Player player, DreamSession session, VisitReason cause) throws SQLException {
         // A newer transition replaces any pending timer/countdown for this player.
         schedule.cancel(player);
 
@@ -272,7 +283,7 @@ public final class DreamCoordinator {
             return;
         }
 
-        if (shared.getSettings().enabled() && sharedTransition(context, transition)) {
+        if (shared.getSettings().enabled() && sharedTransition(context, cause)) {
             return;
         }
 
@@ -288,7 +299,7 @@ public final class DreamCoordinator {
             transitionFailed(player, session);
             return;
         }
-        startTeleport(player, session, destination.get());
+        startTeleport(player, session, destination.get(), cause);
     }
 
     private boolean shouldEnd(DreamContext context) {
@@ -306,11 +317,12 @@ public final class DreamCoordinator {
         return Optional.of(new Destination(point, toLocation(point, world)));
     }
 
-    private void startTeleport(Player player, DreamSession session, Destination destination) {
+    private void startTeleport(Player player, DreamSession session, Destination destination, VisitReason reason) {
         // One sequence per player: a newer transition replaces an older pending one.
         session.cancelTeleport();
         TeleportSequence sequence = teleport.teleport(
-                player, destination.location(), outcome -> onTeleportFinished(player, session, destination.point(), outcome));
+                player, destination.location(),
+                outcome -> onTeleportFinished(player, session, destination.point(), reason, outcome));
         if (sequence.isActive()) {
             session.setTeleport(sequence);
         }
@@ -320,25 +332,26 @@ public final class DreamCoordinator {
      * The shared part of a transition. True if it moved the player (or ended their dream); false means nobody
      * suitable was found and the caller does its ordinary point selection.
      */
-    private boolean sharedTransition(DreamContext context, Transition transition) throws SQLException {
+    private boolean sharedTransition(DreamContext context, VisitReason cause) throws SQLException {
         if (context.session().getLastPointId() == null) {
-            return joinSleeper(context, shared.joinTarget(context, sleepers()));
+            return joinSleeper(context, shared.joinTarget(context, sleepers()), VisitReason.SHARED_DREAM_JOIN);
         }
         SharedDreamsSettings settings = shared.getSettings();
-        return switch (transition == Transition.TRIGGER ? settings.onTriggerTp() : settings.onTimerTp()) {
+        return switch (cause == VisitReason.INTERACTION ? settings.onTriggerTp() : settings.onTimerTp()) {
             case INDEPENDENT -> false;
-            case ONE -> joinSleeper(context, shared.meetingTarget(context, sleepers()));
+            case ONE -> joinSleeper(context, shared.meetingTarget(context, sleepers()), VisitReason.SHARED_DREAM_MEET);
             case ALL -> moveEveryone(context);
         };
     }
 
     // Sends only this player to the sleeper's point (their own spot or the registered point, per tp-mode).
-    private boolean joinSleeper(DreamContext mover, Optional<DreamContext> target) throws SQLException {
+    private boolean joinSleeper(DreamContext mover, Optional<DreamContext> target, VisitReason reason)
+            throws SQLException {
         Optional<Destination> destination = target.isPresent() ? destinationAt(target.get()) : Optional.empty();
         if (destination.isEmpty()) {
             return false;
         }
-        startTeleport(mover.player(), mover.session(), destination.get());
+        startTeleport(mover.player(), mover.session(), destination.get(), reason);
         return true;
     }
 
@@ -373,9 +386,11 @@ public final class DreamCoordinator {
         Optional<DreamContext> target = shared.gatherTarget(triggerer, sleepers);
         Optional<Destination> destination = target.isPresent() ? destinationAt(target.get()) : Optional.empty();
         List<DreamContext> movers = new ArrayList<>(sleepers);
+        VisitReason reason = VisitReason.SHARED_DREAM_GATHER;
         if (destination.isPresent()) {
             movers.remove(target.get());
         } else {
+            reason = VisitReason.SHARED_DREAM_ALL;
             PointSelectionResult result = selection.select(new PointSelectionContext(
                     points.findAll(), visitedBy(triggerer, sleepers), triggerer.session().getLastPointId()));
             if (result.isExhausted()) {
@@ -392,7 +407,7 @@ public final class DreamCoordinator {
         for (DreamContext mover : movers) {
             schedule.cancel(mover.player());
             startTeleport(mover.player(), mover.session(), new Destination(
-                    destination.get().point(), destination.get().location().clone()));
+                    destination.get().point(), destination.get().location().clone()), reason);
         }
         return true;
     }
@@ -424,7 +439,7 @@ public final class DreamCoordinator {
     // Progress (the durable dream, the visit, the last point) is committed only once the player
     // actually reached the point; a failure leaves the previous stable state untouched.
     private void onTeleportFinished(
-            Player player, DreamSession session, ShowcasePoint point, TeleportOutcome outcome) {
+            Player player, DreamSession session, ShowcasePoint point, VisitReason reason, TeleportOutcome outcome) {
         if (activeSessions.get(session.getPlayerId()) != session) {
             return;     // the dream ended or the player left while this was in flight
         }
@@ -438,7 +453,7 @@ public final class DreamCoordinator {
                 sessions.start(session);
                 session.markCommitted();
             }
-            visits.recordVisit(session.getPlayerId(), point.getId());
+            visits.recordVisit(session.getPlayerId(), point.getId(), reason);
             sessions.recordArrival(session.getPlayerId());
             session.recordArrival();
             session.setLastPointId(point.getId());
@@ -447,7 +462,7 @@ public final class DreamCoordinator {
             logger.warning("DreamTP failed to save progress for " + player.getName() + ": " + e.getMessage());
         }
         if (player.isOnline()) {
-            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, Transition.TIMER));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, VisitReason.TIMER));
         }
     }
 
@@ -459,7 +474,7 @@ public final class DreamCoordinator {
             session.cancelTeleport();
             schedule.cancel(player);
         } else if (player.isOnline()) {
-            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, Transition.TIMER));
+            schedule.reset(player, progressOf(session), () -> nextPointLogged(player, VisitReason.TIMER));
         }
     }
 

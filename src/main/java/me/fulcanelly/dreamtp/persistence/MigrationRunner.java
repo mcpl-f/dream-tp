@@ -38,6 +38,10 @@ public final class MigrationRunner {
             applyPointVisitEvents();
             markApplied(3);
         }
+        if (!applied.contains(4)) {
+            applyPointVisitReason();
+            markApplied(4);
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -126,6 +130,11 @@ public final class MigrationRunner {
                 CREATE INDEX IF NOT EXISTS idx_point_visit_events_player
                 ON point_visit_events(player_uuid, visited_at, id)
                 """);
+    }
+
+    // Debugging aid: what triggered the visit (a VisitReason, lower-case). Events from before this column say "unknown".
+    private void applyPointVisitReason() throws SQLException {
+        execute("ALTER TABLE point_visit_events ADD COLUMN reason TEXT NOT NULL DEFAULT 'unknown'");
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

@@ -51,6 +51,7 @@ import me.fulcanelly.dreamtp.dream.wave.NewcomerWaves;
 import me.fulcanelly.dreamtp.persistence.MigrationRunner;
 import me.fulcanelly.dreamtp.point.repository.ShowcasePointRepository;
 import me.fulcanelly.dreamtp.support.FakeScheduler;
+import me.fulcanelly.dreamtp.support.VisitLog;
 import me.fulcanelly.dreamtp.teleport.DirectTeleportStrategy;
 import me.fulcanelly.dreamtp.teleport.HopTeleportStrategy;
 import me.fulcanelly.dreamtp.teleport.SafeLocationFinder;
@@ -341,6 +342,49 @@ class DreamLoopScenarioTest {
 
         assertEquals(3, teleports.size());
         assertTrue(visitCounts().isEmpty());
+    }
+
+    // ---- visit reasons (debug column) ----
+
+    /*
+     * dream starts on join eligibility -> visit: join_eligibility
+     *   its timer runs out             -> visit: timer
+     *   a protected interaction        -> visit: interaction
+     * player starts it by a bed bounce -> visit: manual_entry_bed
+     * player rejoins a saved dream     -> visit: resume
+     */
+
+    @Test
+    void everyVisitRemembersWhatTriggeredIt() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+        dream.beginOrContinue(player);
+        clock.advance(DUE_TICKS);
+        assertTrue(dream.interrupt(player));
+        clock.advance(1);
+
+        assertEquals(List.of("join_eligibility", "timer", "interaction"), VisitLog.reasons(connection, playerId));
+    }
+
+    @Test
+    void aDreamStartedByABedBounceIsLabelledManual() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+
+        dream.beginManual(player);
+
+        assertEquals(List.of("manual_entry_bed"), VisitLog.reasons(connection, playerId));
+    }
+
+    @Test
+    void theFirstVisitOfAResumedDreamIsLabelledResume() throws SQLException {
+        DreamCoordinator beforeRestart = directCoordinator();
+        DreamSchedule oldSchedule = lastSchedule;
+        beforeRestart.beginOrContinue(player);
+        oldSchedule.cancelAll();
+        beforeRestart.shutdown();
+
+        directCoordinator().beginOrContinue(player);
+
+        assertEquals(List.of("join_eligibility", "resume"), VisitLog.reasons(connection, playerId));
     }
 
     // ---- quit / rejoin ----
