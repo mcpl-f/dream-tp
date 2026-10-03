@@ -38,14 +38,14 @@ finish:
 # due wave that was missed is shown before a later one. A wave is identified by its position in the list, so only
 # append new waves. finish.* still ends a wave early. Every chat line of a wave dream is prefixed with
 # "(visit/visits): ". Waves reuse the points, so prefer point-selection.mode: cyclic.
-# newcomer:
-#   waves:
-#     - at-playtime: 0m    # 30s | 3m | 1h
-#       visits: 3
-#     - at-playtime: 3m
-#       visits: 3
-#     - at-playtime: 10m
-#       visits: 3
+newcomer:
+  waves:
+    - at-playtime: 0m    # 30s | 3m | 1h
+      visits: 3
+    - at-playtime: 3m
+      visits: 3
+    - at-playtime: 10m
+      visits: 3
 
 teleport:
   mode: hop # direct | hop
