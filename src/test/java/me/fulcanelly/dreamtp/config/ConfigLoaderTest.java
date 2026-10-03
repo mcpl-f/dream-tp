@@ -20,8 +20,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import me.fulcanelly.dreamtp.support.BukkitRegistries;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 
 @ExtendWith(BukkitRegistries.class)
@@ -52,8 +51,8 @@ class ConfigLoaderTest {
             assertEquals("ru", config.defaultLocale());
             assertEquals(EligibilitySettings.Mode.PLAYTIME, config.eligibility().mode());
             assertEquals(2.0, config.eligibility().maxPlaytimeHours());
-            assertEquals(EndSettings.Mode.POINTS_EXHAUSTED, config.end().mode());
-            assertEquals(ExitSettings.Mode.RETURN_ORIGIN, config.exit().mode());
+            assertEquals(FinishSettings.Mode.POINTS_EXHAUSTED, config.finish().mode());
+            assertEquals(FinishSettings.ExitMode.RETURN_ORIGIN, config.finish().exitMode());
             assertEquals(TeleportSettings.Mode.HOP, config.teleport().mode());
             assertEquals(3, config.teleport().hop().count());
             assertEquals(14.0, config.teleport().hop().radius());
@@ -77,7 +76,7 @@ class ConfigLoaderTest {
     @Test
     void acceptsLowercaseParticleAndKebabModes() {
         DreamTpConfig config = parse("""
-                end:
+                finish:
                   mode: playtime
                   max-playtime-hours: 1.5
                 teleport:
@@ -85,7 +84,7 @@ class ConfigLoaderTest {
                     particle: portal
                 """);
 
-        assertEquals(EndSettings.Mode.PLAYTIME, config.end().mode());
+        assertEquals(FinishSettings.Mode.PLAYTIME, config.finish().mode());
         assertEquals(Particle.PORTAL, config.teleport().effects().particle());
     }
 
@@ -110,7 +109,7 @@ class ConfigLoaderTest {
     @ParameterizedTest
     @CsvSource({
             "eligibility,mode,max-playtime-hours",
-            "end,mode,max-playtime-hours",
+            "finish,mode,max-playtime-hours",
     })
     void playtimeModeRequiresPositiveThreshold(String section, String modeKey, String thresholdKey) {
         String message = message(section + ":\n  " + modeKey + ": playtime\n  " + thresholdKey + ": 0\n");
@@ -120,15 +119,15 @@ class ConfigLoaderTest {
 
     @Test
     void thresholdIsNotCheckedWhenModeDoesNotUseIt() {
-        assertDoesNotThrow(() -> parse("end:\n  mode: points-exhausted\n  max-playtime-hours: 0\n"));
+        assertDoesNotThrow(() -> parse("finish:\n  mode: points-exhausted\n  max-playtime-hours: 0\n"));
     }
 
     @ParameterizedTest
     @CsvSource({
             "eligibility.mode,sometimes,first-join, playtime",
             "point-selection.mode,random,finite, cyclic",
-            "end.mode,never,points-exhausted, playtime",
-            "exit.mode,teleport,return-origin, stay",
+            "finish.mode,never,points-exhausted, playtime",
+            "finish.exit-mode,teleport,return-origin, stay",
             "teleport.mode,warp,direct, hop",
             "schedule.countdown-display,popup,chat, title",
     })
@@ -174,13 +173,13 @@ class ConfigLoaderTest {
                     count: -1
                 schedule:
                   interval-seconds: 0
-                exit:
-                  mode: nope
+                finish:
+                  exit-mode: nope
                 """);
 
         assertTrue(message.contains("teleport.hop.count"), message);
         assertTrue(message.contains("schedule.interval-seconds"), message);
-        assertTrue(message.contains("exit.mode"), message);
+        assertTrue(message.contains("finish.exit-mode"), message);
     }
 
     @ParameterizedTest
@@ -201,8 +200,7 @@ class ConfigLoaderTest {
         assertDoesNotThrow(() -> parse("""
                 eligibility: { mode: first-join }
                 point-selection: { mode: cyclic }
-                end: { mode: playtime, max-playtime-hours: 0.5 }
-                exit: { mode: stay }
+                finish: { mode: playtime, max-playtime-hours: 0.5, exit-mode: stay }
                 teleport: { mode: direct }
                 schedule: { countdown-display: chat }
                 """));

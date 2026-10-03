@@ -11,8 +11,7 @@ public record DreamTpConfig(
         String defaultLocale,
         EligibilitySettings eligibility,
         PointSelectionSettings pointSelection,
-        EndSettings end,
-        ExitSettings exit,
+        FinishSettings finish,
         TeleportSettings teleport,
         ScheduleSettings schedule,
         InteractionSettings interaction) {
@@ -25,12 +24,10 @@ public record DreamTpConfig(
         public enum Mode { FINITE, CYCLIC }
     }
 
-    public record EndSettings(Mode mode, double maxPlaytimeHours) {
+    public record FinishSettings(Mode mode, double maxPlaytimeHours, ExitMode exitMode) {
         public enum Mode { POINTS_EXHAUSTED, PLAYTIME }
-    }
 
-    public record ExitSettings(Mode mode) {
-        public enum Mode { RETURN_ORIGIN, STAY }
+        public enum ExitMode { RETURN_ORIGIN, STAY }
     }
 
     public record TeleportSettings(Mode mode, HopSettings hop, EffectsSettings effects) {

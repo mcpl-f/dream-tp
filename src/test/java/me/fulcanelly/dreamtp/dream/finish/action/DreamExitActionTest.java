@@ -1,4 +1,4 @@
-package me.fulcanelly.dreamtp.dream.exit;
+package me.fulcanelly.dreamtp.dream.finish.action;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -16,7 +16,7 @@ import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
 
-class DreamExitStrategyTest {
+class DreamExitActionTest {
 
     private final Player player = mock(Player.class);
     private final Server server = mock(Server.class);
@@ -31,7 +31,7 @@ class DreamExitStrategyTest {
     void returnToOriginTeleportsToTheSavedPositionIncludingFacing() {
         when(server.getWorld("world")).thenReturn(world);
 
-        new ReturnToOriginExitStrategy(server).finish(context());
+        new ReturnToOriginAction(server).finish(context());
 
         verify(player).teleport(new Location(world, 1.5, 65.0, -3.25, 90f, 15f));
     }
@@ -40,14 +40,14 @@ class DreamExitStrategyTest {
     void returnToOriginDoesNothingWhenTheOriginWorldIsGone() {
         when(server.getWorld("world")).thenReturn(null);
 
-        new ReturnToOriginExitStrategy(server).finish(context());
+        new ReturnToOriginAction(server).finish(context());
 
         verify(player, never()).teleport(any(Location.class));
     }
 
     @Test
     void stayAtLastPointDoesNotMoveThePlayer() {
-        new StayAtLastPointExitStrategy().finish(context());
+        new StayAtLastPointAction().finish(context());
 
         verify(player, never()).teleport(any(Location.class));
     }

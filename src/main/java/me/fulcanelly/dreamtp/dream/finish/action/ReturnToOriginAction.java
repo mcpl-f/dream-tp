@@ -1,4 +1,4 @@
-package me.fulcanelly.dreamtp.dream.exit;
+package me.fulcanelly.dreamtp.dream.finish.action;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
@@ -10,7 +10,7 @@ import org.bukkit.World;
 
 /** Sends the player back to where they were before their first dream teleport. */
 @RequiredArgsConstructor
-public final class ReturnToOriginExitStrategy implements DreamExitStrategy {
+public final class ReturnToOriginAction implements DreamExitAction {
 
     private final Server server;
 

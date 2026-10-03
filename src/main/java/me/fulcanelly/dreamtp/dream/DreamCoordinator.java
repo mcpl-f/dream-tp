@@ -1,8 +1,8 @@
 package me.fulcanelly.dreamtp.dream;
 
 import lombok.RequiredArgsConstructor;
-import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
-import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
@@ -36,7 +36,7 @@ import java.util.logging.Logger;
  *
  * Each "next point" request runs the same flow: an independent end condition (e.g. playtime)
  * ends the dream; otherwise the selection strategy picks a point, and {@code EXHAUSTED} from it
- * is itself the natural completion. Ending runs the configured exit strategy.
+ * is itself the natural completion. Ending runs the configured exit action.
  *
  * Timers and countdowns are {@link DreamSchedule}'s: every successful arrival starts a fresh interval,
  * and any new transition (timer due, or an interaction via {@link #interrupt}) cancels the old one first.
@@ -58,7 +58,7 @@ public final class DreamCoordinator {
     private final PointVisitRepository visits;
     private final PointSelectionStrategy selection;
     private final List<DreamEndCondition> endConditions;
-    private final DreamExitStrategy exit;
+    private final DreamExitAction exit;
     private final TeleportStrategy teleport;
     private final DreamSchedule schedule;
     private final Server server;
@@ -201,7 +201,7 @@ public final class DreamCoordinator {
 
     /**
      * Ends the dream: cancels any pending teleport, and (if the player ever arrived anywhere) runs the
-     * exit strategy and persists the end. A dream that never arrived has nothing to exit from or persist.
+     * exit action and persists the end. A dream that never arrived has nothing to exit from or persist.
      */
     public void endSession(Player player) throws SQLException {
         UUID playerId = player.getUniqueId();

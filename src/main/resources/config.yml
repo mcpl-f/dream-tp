@@ -11,13 +11,12 @@ point-selection:
   mode: finite # finite | cyclic
 
 # What finishes a dream: the player has seen every point, or has played long enough.
-end:
+finish:
   mode: points-exhausted # points-exhausted | playtime
   max-playtime-hours: 2
 
-# Where the player ends up when the dream finishes: back where they were, or at the last point.
-exit:
-  mode: return-origin # return-origin | stay
+  # Where the player ends up when the dream finishes: back where they were, or at the last point.
+  exit-mode: return-origin # return-origin | stay
 
 teleport:
   mode: hop # direct | hop

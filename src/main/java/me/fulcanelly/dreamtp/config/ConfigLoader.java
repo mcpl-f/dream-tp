@@ -3,8 +3,7 @@ package me.fulcanelly.dreamtp.config;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EffectsSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.InteractionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
@@ -55,11 +54,11 @@ public final class ConfigLoader {
                 new PointSelectionSettings(
                         in.mode("point-selection.mode", PointSelectionSettings.Mode.class,
                                 PointSelectionSettings.Mode.FINITE)),
-                new EndSettings(
-                        in.mode("end.mode", EndSettings.Mode.class, EndSettings.Mode.POINTS_EXHAUSTED),
-                        in.decimal("end.max-playtime-hours", 2.0)),
-                new ExitSettings(
-                        in.mode("exit.mode", ExitSettings.Mode.class, ExitSettings.Mode.RETURN_ORIGIN)),
+                new FinishSettings(
+                        in.mode("finish.mode", FinishSettings.Mode.class, FinishSettings.Mode.POINTS_EXHAUSTED),
+                        in.decimal("finish.max-playtime-hours", 2.0),
+                        in.mode("finish.exit-mode", FinishSettings.ExitMode.class,
+                                FinishSettings.ExitMode.RETURN_ORIGIN)),
                 new TeleportSettings(
                         in.mode("teleport.mode", TeleportSettings.Mode.class, TeleportSettings.Mode.HOP),
                         new HopSettings(

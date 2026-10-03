@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
-import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
@@ -66,7 +66,7 @@ class DreamLoopScenarioTest {
     private final World world = mock(World.class);
     private final Server server = mock(Server.class);
     private final CountdownPresenter presenter = mock(CountdownPresenter.class);
-    private final DreamExitStrategy exit = mock(DreamExitStrategy.class);
+    private final DreamExitAction exit = mock(DreamExitAction.class);
     private final List<Location> teleports = new ArrayList<>();
     /** Visit counts as seen at the moment of each teleport call (to prove nothing is committed early). */
     private final List<Map<Long, Integer>> visitsAtTeleport = new ArrayList<>();

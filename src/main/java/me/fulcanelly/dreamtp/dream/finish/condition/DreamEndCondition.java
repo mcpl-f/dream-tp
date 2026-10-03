@@ -1,4 +1,4 @@
-package me.fulcanelly.dreamtp.dream.end;
+package me.fulcanelly.dreamtp.dream.finish.condition;
 
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 

@@ -1,4 +1,4 @@
-package me.fulcanelly.dreamtp.dream.end;
+package me.fulcanelly.dreamtp.dream.finish.condition;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

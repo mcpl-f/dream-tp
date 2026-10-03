@@ -1,7 +1,7 @@
 package me.fulcanelly.dreamtp.config;
 
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.HopSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.ScheduleSettings;
 
@@ -19,9 +19,9 @@ public final class ConfigValidator {
             positive(problems, "eligibility.max-playtime-hours", eligibility.maxPlaytimeHours());
         }
 
-        EndSettings end = config.end();
-        if (end.mode() == EndSettings.Mode.PLAYTIME) {
-            positive(problems, "end.max-playtime-hours", end.maxPlaytimeHours());
+        FinishSettings finish = config.finish();
+        if (finish.mode() == FinishSettings.Mode.PLAYTIME) {
+            positive(problems, "finish.max-playtime-hours", finish.maxPlaytimeHours());
         }
 
         HopSettings hop = config.teleport().hop();

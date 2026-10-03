@@ -26,8 +26,8 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
-import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
+import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.DreamSession;
 import me.fulcanelly.dreamtp.dream.model.OriginalPosition;
@@ -48,7 +48,7 @@ class DreamCoordinatorTest {
     private final DreamSessionRepository sessions = mock(DreamSessionRepository.class);
     private final ShowcasePointRepository points = mock(ShowcasePointRepository.class);
     private final PointVisitRepository visits = mock(PointVisitRepository.class);
-    private final DreamExitStrategy exit = mock(DreamExitStrategy.class);
+    private final DreamExitAction exit = mock(DreamExitAction.class);
     private final TeleportStrategy teleport = mock(TeleportStrategy.class);
     private final DreamSchedule schedule = mock(DreamSchedule.class);
     private final PointSelectionStrategy selection = mock(PointSelectionStrategy.class);

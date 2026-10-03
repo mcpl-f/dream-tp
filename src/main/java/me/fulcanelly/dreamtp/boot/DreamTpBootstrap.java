@@ -5,8 +5,7 @@ import me.fulcanelly.dreamtp.DreamTeleportPlugin;
 import me.fulcanelly.dreamtp.config.ConfigLoader;
 import me.fulcanelly.dreamtp.config.DreamTpConfig;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.EligibilitySettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.EndSettings;
-import me.fulcanelly.dreamtp.config.DreamTpConfig.ExitSettings;
+import me.fulcanelly.dreamtp.config.DreamTpConfig.FinishSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.PointSelectionSettings;
 import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
@@ -14,11 +13,11 @@ import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlaytimeEligibilityStrategy;
-import me.fulcanelly.dreamtp.dream.end.DreamEndCondition;
-import me.fulcanelly.dreamtp.dream.end.PlaytimeEndCondition;
-import me.fulcanelly.dreamtp.dream.exit.DreamExitStrategy;
-import me.fulcanelly.dreamtp.dream.exit.ReturnToOriginExitStrategy;
-import me.fulcanelly.dreamtp.dream.exit.StayAtLastPointExitStrategy;
+import me.fulcanelly.dreamtp.dream.finish.condition.DreamEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.condition.PlaytimeEndCondition;
+import me.fulcanelly.dreamtp.dream.finish.action.DreamExitAction;
+import me.fulcanelly.dreamtp.dream.finish.action.ReturnToOriginAction;
+import me.fulcanelly.dreamtp.dream.finish.action.StayAtLastPointAction;
 import me.fulcanelly.dreamtp.dream.listeners.DreamInteractionListener;
 import me.fulcanelly.dreamtp.dream.listeners.InteractionPolicy;
 import me.fulcanelly.dreamtp.dream.listeners.PlayerJoinListener;
@@ -83,8 +82,8 @@ public final class DreamTpBootstrap {
                     points,
                     visits,
                     selectionStrategy(config.pointSelection()),
-                    endConditions(config.end()),
-                    exitStrategy(config.exit()),
+                    finishConditions(config.finish()),
+                    exitAction(config.finish()),
                     teleportStrategy(config.teleport()),
                     schedule,
                     plugin.getServer(),
@@ -133,17 +132,17 @@ public final class DreamTpBootstrap {
     }
 
     // Running out of points needs no condition: finite selection reports EXHAUSTED itself.
-    private List<DreamEndCondition> endConditions(EndSettings settings) {
+    private List<DreamEndCondition> finishConditions(FinishSettings settings) {
         return switch (settings.mode()) {
             case POINTS_EXHAUSTED -> List.of();
             case PLAYTIME -> List.of(new PlaytimeEndCondition(settings.maxPlaytimeHours()));
         };
     }
 
-    private DreamExitStrategy exitStrategy(ExitSettings settings) {
-        return switch (settings.mode()) {
-            case RETURN_ORIGIN -> new ReturnToOriginExitStrategy(plugin.getServer());
-            case STAY -> new StayAtLastPointExitStrategy();
+    private DreamExitAction exitAction(FinishSettings settings) {
+        return switch (settings.exitMode()) {
+            case RETURN_ORIGIN -> new ReturnToOriginAction(plugin.getServer());
+            case STAY -> new StayAtLastPointAction();
         };
     }
 
