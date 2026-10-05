@@ -1,45 +1,62 @@
 # DreamTP
 
-A Minecraft plugin that asks: *what if new players saw the cool parts of the server before deciding it's dead?*
+**A Minecraft plugin that gives new players a tour of your best builds, disguised as a strange, short dream.**
 
-Spawn is far from every build (that's intentional - it keeps griefers away), unprotected, and looks abandoned. A brand new player joins, sees empty land, and leaves before finding anything. DreamTP hooks a new player right after join and repeatedly, briefly teleports them to admin-registered showcase builds elsewhere on the map - then, eventually, sends them back.
+For Spigot and Paper servers. Made for survival servers where spawn is far away from everything worth seeing.
 
-## Why
+## The problem
 
-Moving spawn isn't an option (it wouldn't show scale, and everything's placed far away from it on purpose). So instead of changing where players land, DreamTP changes what they see immediately after landing, for as long as they're new.
+On many servers the spawn is nowhere near the good stuff, often on purpose, to keep griefers away from the builds. A new player joins, sees empty land, decides the server is dead and leaves before finding anything.
 
-## How it feels
+Moving the spawn isn't always an option. DreamTP leaves it where it is and changes what newcomers see right after they land.
+
+## What players experience
+
+Shortly after a new player joins, the screen says something is about to happen. Then a puff of smoke, a teleport, and they are standing in front of one of your showcase builds. After a little while it happens again, somewhere else. When the dream is over they wake up where they started and carry on playing.
 
 ```
-[join]
 Something is about to happen... (3s)
-Something is about to happen... (2s)
-Something is about to happen... (1s)
-*enderman particles, teleport sound*
 ```
 
-The player is now standing at (or hopping dramatically around) a registered showcase point. Every `schedule.next-point-interval-seconds`, it happens again, to a different point - previously seen points stay in rotation but come up less often. If they try to break/place/open something mid-dream:
+If they try to break, place or open something mid-dream, the world just says:
 
 ```
 It was just a dream.
 ```
 
-...and the interaction is cancelled. Once a player accumulates `eligibility.max-playtime-hours` of total playtime, the dream stops for good.
+...and moves them on to the next place.
+
+Curious players can also fall asleep on their own by bouncing on a bed a few times, and wake up the same way. Players who are dreaming at the same time can end up in the same spot, so a quiet server feels a little more alive.
+
+## What it means for you
+
+**You write the tour.** Stand somewhere impressive, run one command, and it becomes a stop. You decide who gets dreams (brand-new players, players with little playtime, or anyone who bounces on a bed), how many places they see and how long they stay at each.
+
+**What it fixes:** the "this server looks dead" first impression, without moving spawn closer to your builds.
+
+**What it changes, worth knowing before you install:**
+
+- Players are moved without being asked. That is the whole idea, but it can feel strange or spooky. The messages are deliberately vague and eerie, and you can rewrite them (English and Russian are included).
+- While dreaming, a player can't build, break or open things. Touching anything just moves them on.
+- Nothing happens until you have added at least one showcase point.
+- DreamTP can't make anyone stay. It makes sure they have seen something worth staying for.
 
 ## Setup
 
-Requires Spigot/Paper 1.16+. DreamTP has no required plugin dependencies - eligibility is based on Bukkit's own playtime statistic.
+Needs a Spigot or Paper server running Java 17 or newer. No other plugins required.
 
-Drop the jar in `plugins/`, start once, then register showcase points in-game:
+1. Drop the jar into `plugins/` and start the server once.
+2. Stand at a build you want to show off and run `/dream add castle` (any short name). Repeat for each place.
+3. That's it. Change `config.yml` and the files in `lang/` whenever you like; every option is commented inside.
 
 ```
-/dream add <key> [description...]   # registers your exact position + facing; key like castle/main (English letters and '/')
-/dream remove <key>                 # tab-completes existing keys
+/dream add <name> [description...]   # adds the spot you are standing on, facing the way you look
+/dream remove <name>
 /dream list
 ```
 
-Tweak `config.yml` (timing, hop count/radius, which interactions get punished, point selection, end and exit modes; invalid values stop the plugin at startup with the offending path) and `lang/<locale>.yml` (countdown, "it was just a dream" lines, and the lines said when a dream starts on a bed bounce or ends) to taste.
+These commands are for admins (`dreamtp.command.admin`).
 
 ## Status
 
-This is a fresh scaffold, not a finished plugin - see [plan.md](plan.md) for the build order and [open-questions.md](open-questions.md) for what's deliberately undecided (safe-landing checks, punishment-vs-natural session end, whether this is even a good idea).
+Young but playable: the whole dream loop works and a few rough edges are still being smoothed out. Developers: [plan.md](plan.md) explains how it is built and [open-questions.md](open-questions.md) lists what is still undecided.
