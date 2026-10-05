@@ -28,14 +28,6 @@ Only `PlayerJoinListener` starts or resumes a dream (a new one after the initial
 
 The player's saved Minecraft position may be an intermediate hop location. Rejoining teleports nobody - the dream resumes, the regular timer starts and the player stands where the server saved them until the first timer or interaction. If that looks bad in practice, send them back to the dream's last point on rejoin (it is known from the dream's visits).
 
-## Interop with tg-bridge-boundary-guard
-
-`plugin.yml` lists boundary-guard as a `softdepend` but nothing currently reads it - added as a placeholder because both plugins act on the same population (new, unlinked players) and could visibly step on each other: boundary-guard's spawn-radius restriction + adventure-mode switch + its own warning message could fire in the middle of a DreamTP countdown or hop sequence. Worth deciding, once both are running on the same server:
-
-- Should DreamTP skip (or shorten) the dream for a player boundary-guard is actively restricting, to avoid two unrelated message streams at once?
-- Should showcase points ever be allowed inside boundary-guard's spawn radius, or should `/dream add` warn if used there?
-- Is a runtime `getPlugin("tg-bridge-boundary-guard")` presence check even worth it, or is staying fully decoupled (as now) simpler and good enough?
-
 ## Dreams are rows with ids; visit events point to them
 
 `dream_sessions` used to be one row per player that every new dream overwrote (`INSERT OR REPLACE`), so a dream had no identity and
@@ -77,4 +69,4 @@ with them since they only fed "has the player seen this point", which is per dre
 
 ## Config shape
 
-The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-enter-delay-seconds: 3`, `delay-millis: 350`, `max-playtime-hours: 2`) to match every existing sibling plugin's `config.yml` convention (see e.g. tg-bridge-boundary-guard's `message-cooldown-millis`, `condition-reminder.interval-seconds`). Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.
+The original notes wrote durations as `3s` / `350ms` / `2h`. This scaffold used plain numbers with unit-suffixed keys instead (`first-enter-delay-seconds: 3`, `delay-millis: 350`, `max-playtime-hours: 2`), so every value stays a plain number and its unit is visible in the key. Revisit only if a human-friendly duration string is actually wanted badly enough to justify a small parser.

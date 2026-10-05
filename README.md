@@ -28,7 +28,7 @@ It was just a dream.
 
 ## Setup
 
-Needs only Spigot/Paper 1.16+. No hard dependency on tg-bridge or tg-bridge-boundary-guard - eligibility is based on Bukkit's own playtime statistic, not link status. (It coexists with boundary-guard rather than needing it: see [open-questions.md](open-questions.md).)
+Requires Spigot/Paper 1.16+. DreamTP has no required plugin dependencies - eligibility is based on Bukkit's own playtime statistic.
 
 Drop the jar in `plugins/`, start once, then register showcase points in-game:
 

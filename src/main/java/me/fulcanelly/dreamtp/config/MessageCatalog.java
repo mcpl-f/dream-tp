@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Player-facing text from lang/&lt;locale&gt;.yml, one entry per locale (e.g. "en", "ru") -
- * mirrors tg-bridge-boundary-guard's split of settings (config.yml) from messages.
+ * kept apart from the settings in config.yml.
  */
 public final class MessageCatalog {
 

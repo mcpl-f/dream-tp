@@ -128,9 +128,8 @@ public final class ConfigLoader {
         return config;
     }
 
-    // Mirrors BoundaryGuardBootstrap#loadLocales: shipped lang/*.yml are saved to the data
-    // folder on first run, then every lang/*.yml actually present is loaded, so an admin
-    // can add or edit a translation without a code change.
+    // Shipped lang/*.yml are saved to the data folder on first run, then every lang/*.yml
+    // actually present is loaded, so an admin can add or edit a translation without a code change.
     public MessageCatalog loadMessages(String defaultLocale) {
         for (String locale : SHIPPED_LOCALES) {
             plugin.saveResource("lang/" + locale + ".yml", false);

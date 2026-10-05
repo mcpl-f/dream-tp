@@ -6,9 +6,6 @@ api-version: 1.16
 
 main: me.fulcanelly.dreamtp.DreamTeleportPlugin
 
-softdepend:
-  - tg-bridge-boundary-guard
-
 # /dream is registered at runtime by Incendo Cloud (see DreamPointCommands), so it is not listed here.
 permissions:
   dreamtp.command.admin:

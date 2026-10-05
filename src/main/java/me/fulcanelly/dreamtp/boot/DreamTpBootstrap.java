@@ -60,8 +60,8 @@ import java.util.Random;
  * Composes DreamTP's services and performs startup registrations.
  *
  * Kept as one flat sequence of construction + registration steps rather than a shared
- * context/service-locator - see trust-me-bro/plan.md's "Structure Note" for why that's the
- * right call for a plugin this size.
+ * context/service-locator: the wiring is small enough to read top to bottom, and an extra
+ * registrar layer would only hide who gets what.
  */
 @RequiredArgsConstructor
 public final class DreamTpBootstrap {

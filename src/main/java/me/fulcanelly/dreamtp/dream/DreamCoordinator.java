@@ -71,9 +71,8 @@ import java.util.logging.Logger;
  * or timer transition may join one or move every sleeper together; each player's dream, visits and end stay
  * their own. A player's first teleport after (re)starting a dream is an entry, which never moves the sleepers.
  *
- * Callers (join listener, periodic job) are expected to catch {@link SQLException} the same
- * way existing commands in tg-bridge-boundary-guard / trust-me-bro do at the Bukkit-event
- * boundary - this class does not swallow it itself.
+ * Callers (join listener, periodic job) are expected to catch and log {@link SQLException} at the
+ * Bukkit-event boundary - this class does not swallow it itself.
  */
 @RequiredArgsConstructor
 public final class DreamCoordinator {

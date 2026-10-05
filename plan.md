@@ -2,7 +2,7 @@
 
 ## Structure Note
 
-Reuses the lifecycle split from tg-bridge-boundary-guard (`Plugin` is thin, `Bootstrap` composes and registers, `Runtime` owns shutdown cleanup) since this plugin is the same small size - no `AppContext`/registrar layer like trust-me-bro's, per that project's own plan.md advice to only add that once wiring actually grows. DB access (`LocalDatabase` + `MigrationRunner` + one repository per concern, plain JDBC, Lombok `@RequiredArgsConstructor`) is copied from trust-me-bro as-is.
+Lifecycle split: `Plugin` is thin, `Bootstrap` composes and registers, `Runtime` owns shutdown cleanup. The plugin is small, so there is no `AppContext`/registrar layer - add one only once wiring actually grows. DB access is `LocalDatabase` + `MigrationRunner` + one repository per concern, plain JDBC, Lombok `@RequiredArgsConstructor`.
 
 ## Current Structure (scaffolded)
 

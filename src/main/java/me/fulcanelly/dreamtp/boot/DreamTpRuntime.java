@@ -6,6 +6,8 @@ import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.schedule.DreamSchedule;
 import me.fulcanelly.dreamtp.persistence.LocalDatabase;
 
+import org.bukkit.entity.Player;
+
 import java.sql.SQLException;
 
 /**
@@ -19,6 +21,11 @@ public final class DreamTpRuntime {
     private final DreamCoordinator coordinator;
     private final DreamSchedule schedule;
     private final LocalDatabase database;
+
+    /** Whether the player has a live dream session in memory; never touches the database. */
+    public boolean isDreaming(Player player) {
+        return coordinator.isActive(player);
+    }
 
     public void stop() throws SQLException {
         try {
