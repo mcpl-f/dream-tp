@@ -1,0 +1,38 @@
+name: Release
+
+# to trigger release do:
+# git tag vX.X.X
+# git push
+# git push --tags
+
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag version
+        id: validate_tag
+        shell: bash
+        run: bash .github/scripts/validate-tag-version.sh "$GITHUB_REF_NAME"
+
+      - name: Build with Maven
+        uses: ./.github/actions/maven-package
+        with:
+          revision: ${{ steps.validate_tag.outputs.revision }}
+
+      - name: Create release + upload
+        run: gh release create "$GITHUB_REF_NAME" target/dream-tp-*.jar --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

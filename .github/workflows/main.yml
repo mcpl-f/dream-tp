@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    paths:
+      - 'pom.xml'
+      - 'src/**'
+      - '.github/**'
+
+  pull_request:
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with Maven
+        uses: ./.github/actions/maven-package
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: dream-tp.jar
+          path: target/dream-tp-*.jar
