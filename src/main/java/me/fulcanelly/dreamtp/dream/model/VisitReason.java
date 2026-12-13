@@ -10,6 +10,8 @@ public enum VisitReason {
     PLANNED_WAVE,
     /** First visit of a dream the player started themselves by bouncing on a bed. */
     MANUAL_ENTRY_BED,
+    /** First visit of a dream an admin started for the player with {@code /dream start}. */
+    MANUAL_ENTRY_ADMIN,
     /** First visit of a dream started on join because the player is eligible (first-join / playtime). */
     JOIN_ELIGIBILITY,
     /** The regular timer ran out. */

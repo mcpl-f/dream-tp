@@ -45,6 +45,7 @@ import me.fulcanelly.dreamtp.dream.finish.condition.VisitLimitEndCondition;
 import me.fulcanelly.dreamtp.dream.model.DreamContext;
 import me.fulcanelly.dreamtp.dream.model.PointVisit;
 import me.fulcanelly.dreamtp.dream.model.VisitProgress;
+import me.fulcanelly.dreamtp.dream.model.VisitReason;
 import me.fulcanelly.dreamtp.dream.presentation.CountdownPresenter;
 import me.fulcanelly.dreamtp.dream.repository.DreamSessionRepository;
 import me.fulcanelly.dreamtp.dream.repository.NewcomerWaveRepository;
@@ -411,6 +412,7 @@ class DreamLoopScenarioTest {
      *   its timer runs out             -> visit: timer
      *   a protected interaction        -> visit: interaction
      * player starts it by a bed bounce -> visit: manual_entry_bed
+     * an admin starts it for them      -> visit: manual_entry_admin
      * player rejoins a saved dream     -> nothing at once; the next visit says what triggered it (timer here)
      */
 
@@ -433,6 +435,16 @@ class DreamLoopScenarioTest {
         clock.advance(1);
 
         assertEquals(List.of("manual_entry_bed"), VisitLog.reasons(connection, playerId));
+    }
+
+    @Test
+    void aDreamStartedByAnAdminIsLabelledAsTheirs() throws SQLException {
+        DreamCoordinator dream = directCoordinator();
+
+        dream.beginManual(player, VisitReason.MANUAL_ENTRY_ADMIN);
+        clock.advance(1);
+
+        assertEquals(List.of("manual_entry_admin"), VisitLog.reasons(connection, playerId));
     }
 
     @Test

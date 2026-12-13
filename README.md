@@ -53,6 +53,7 @@ Needs a Spigot or Paper server running Java 17 or newer. No other plugins requir
 /dream add <name> [description...]   # adds the spot you are standing on, facing the way you look
 /dream remove <name>
 /dream list
+/dream start <player>                # sends an online player into a dream right now
 ```
 
 These commands are for admins (`dreamtp.command.admin`).

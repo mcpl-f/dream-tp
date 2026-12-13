@@ -6,8 +6,8 @@ api-version: 1.16
 
 main: me.fulcanelly.dreamtp.DreamTeleportPlugin
 
-# /dream is registered at runtime by Incendo Cloud (see DreamPointCommands), so it is not listed here.
+# /dream is registered at runtime by Incendo Cloud (see DreamPointCommands and DreamStartCommand), so it is not listed here.
 permissions:
   dreamtp.command.admin:
-    description: Allows managing showcase points
+    description: Allows managing showcase points and starting a dream for a player
     default: op
