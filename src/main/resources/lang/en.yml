@@ -1,36 +1,39 @@
 # Shown as a countdown before the very first dream teleport after join.
 countdown: "Something is about to happen... ({seconds}s)"
 
-# A random hint when an interaction is interrupted.
+# Shown after a protected interaction is cancelled during a dream session.
+# One is picked at random; keep these vague, never mention the plugin/mechanic.
 on-interrupt:
-  - "That wasn't the way. Try the next corner."
-  - "You're close. Don't stop looking."
-  - "Someone interesting might be just around the corner."
-  - "Wrong door. The right one is nearby."
-  - "Keep exploring. Your night is just getting started."
+  - "It was just a dream."
+  - "You weren't supposed to touch that."
+  - "Wrong memory."
+  - "Wake up."
+  - "Nothing happened."
 
-# A random hint when the player enters the experience.
+# Said when a player falls asleep on their own (bed bounces): that dream starts at once, with no countdown line before it.
+# One is picked at random; keep these vague and unsettling, never mention the plugin/mechanic.
 on-enter:
-  - "Sex is closer than you think. Try looking around the next corner."
-  - "Someone here might be looking for exactly what you're looking for."
-  - "Don't rush. The best encounters aren't always in plain sight."
-  - "Take another turn. You might like who's waiting there."
-  - "A little curiosity could make your night."
-  - "Your next adventure might be one room away."
-  - "Look around. Chemistry has a way of hiding in unexpected places."
-  - "The right person could be closer than you think."
-  - "Don't just stand there. Someone might be waiting to meet you."
-  - "Follow the vibe. It might lead somewhere interesting."
+  - "The bed is not as soft as it was."
+  - "You close your eyes. Something opens its own."
+  - "Down. Down. Further down."
+  - "Don't count the bounces. They are counting you."
+  - "The ceiling was never that far away."
+  - "Someone has been waiting for you to fall asleep."
+  - "Shh. They can hear you thinking."
+  - "The floor remembers your weight."
+  - "You were already asleep. You just forgot."
+  - "Don't open your eyes. They are already open."
 
-# A random hint when the experience ends.
+# Said when a dream ends, however it ends (the player is back by then if the exit-mode sends them back).
+# One is picked at random.
 on-exit:
-  - "Didn't find what you were looking for? It might be closer next time."
-  - "Somewhere nearby, the right encounter is still waiting."
-  - "The night isn't over. You can always take another look."
-  - "Maybe the next corner is the one."
-  - "Good chemistry takes a little exploring."
-  - "You were close. Don't give up on the night."
-  - "Someone might have just missed you."
-  - "The best encounters rarely happen when you expect them."
-  - "Keep an open mind. You never know who's nearby."
-  - "There's always another chance to find your kind of company."
+  - "You wake up. Something stays behind."
+  - "Everything you saw was true."
+  - "You were never gone. You were just somewhere else."
+  - "Wake up. No. Don't turn around."
+  - "It remembers where you have been."
+  - "The bed is still warm. Not with your warmth."
+  - "You forgot something there. It did not forget you."
+  - "Morning. Or whatever is pretending to be."
+  - "That was not the first time."
+  - "Someone woke up with you."
