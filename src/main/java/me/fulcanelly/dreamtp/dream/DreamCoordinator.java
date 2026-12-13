@@ -115,18 +115,24 @@ public final class DreamCoordinator {
         } else if (waves.isEnabled() && awaitNextWaveLogged(player)) {
             return;
         } else if (eligibility.stream().anyMatch(strategy -> strategy.isEligible(player))) {
-            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player, false));
+            schedule.initialCountdown(player, VisitProgress.none(), () -> beginLogged(player, null));
         }
     }
 
+    /** The bed-bounce ritual's entry: {@link #beginManual(Player, VisitReason)} labelled {@code MANUAL_ENTRY_BED}. */
+    public boolean beginManual(Player player) {
+        return beginManual(player, VisitReason.MANUAL_ENTRY_BED);
+    }
+
     /**
-     * A voluntary entry (e.g. the bed-bounce ritual): starts a plain dream at once - on the next tick, without the
-     * countdown - which is never a newcomer wave. Ignored while the player already has a dream, running or saved.
-     * It replaces whatever the player was waiting for (a join countdown, the wait for a wave). Returns whether the
+     * A manual entry (the bed-bounce ritual, an admin's {@code /dream start}): starts a plain dream at once - on the
+     * next tick, without the countdown - which is never a newcomer wave. {@code entry} says who asked for it and is
+     * stored with the dream's first visit. Ignored while the player already has a dream, running or saved. It
+     * replaces whatever the player was waiting for (a join countdown, the wait for a wave). Returns whether the
      * entry was accepted.
      */
-    public boolean beginManual(Player player) {
-        return savedDream(player).isEmpty() && schedule.triggerNow(player, () -> beginLogged(player, true));
+    public boolean beginManual(Player player, VisitReason entry) {
+        return savedDream(player).isEmpty() && schedule.triggerNow(player, () -> beginLogged(player, entry));
     }
 
     /**
@@ -161,9 +167,10 @@ public final class DreamCoordinator {
         }
     }
 
-    private void beginLogged(Player player, boolean manual) {
+    // manualEntry: see begin.
+    private void beginLogged(Player player, VisitReason manualEntry) {
         try {
-            begin(player, manual);
+            begin(player, manualEntry);
         } catch (SQLException e) {
             logger.warning("DreamTP failed to start a session for " + player.getName() + ": " + e.getMessage());
         }
@@ -176,10 +183,11 @@ public final class DreamCoordinator {
      * started if no wave is due.
      */
     public void beginOrContinue(Player player) throws SQLException {
-        begin(player, false);
+        begin(player, null);
     }
 
-    private void begin(Player player, boolean manual) throws SQLException {
+    // manualEntry is why a manual entry began (see beginManual); null when the dream starts by itself (join, newcomer wave).
+    private void begin(Player player, VisitReason manualEntry) throws SQLException {
         UUID playerId = player.getUniqueId();
         DreamSession session = activeSessions.get(playerId);
         VisitReason cause = VisitReason.TIMER;      // an already live dream is simply moved on
@@ -189,11 +197,11 @@ public final class DreamCoordinator {
                 resume(player, saved.get());
                 return;
             }
-            session = startNew(player, manual);
+            session = startNew(player, manualEntry != null);
             if (session == null) {
                 return;
             }
-            cause = entryReason(session, manual);
+            cause = entryReason(session, manualEntry);
             activeSessions.put(playerId, session);
         }
         nextPoint(player, session, cause);
@@ -219,9 +227,9 @@ public final class DreamCoordinator {
     }
 
     // Why a new dream's first teleport happens.
-    private VisitReason entryReason(DreamSession session, boolean manual) {
-        if (manual) {
-            return VisitReason.MANUAL_ENTRY_BED;
+    private VisitReason entryReason(DreamSession session, VisitReason manualEntry) {
+        if (manualEntry != null) {
+            return manualEntry;
         }
         return session.getNewcomerWaveIndex() != null ? VisitReason.PLANNED_WAVE : VisitReason.JOIN_ELIGIBILITY;
     }
@@ -257,7 +265,7 @@ public final class DreamCoordinator {
         }
         long ticksUntilDue = next.get().atPlaytimeTicks() - playtimeTicks(player);
         schedule.waitThenCountdown(
-                player, ticksUntilDue, VisitProgress.of(0, next.get().visits()), () -> beginLogged(player, false));
+                player, ticksUntilDue, VisitProgress.of(0, next.get().visits()), () -> beginLogged(player, null));
         return true;
     }
 

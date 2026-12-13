@@ -12,6 +12,7 @@ import me.fulcanelly.dreamtp.config.DreamTpConfig.TeleportSettings;
 import me.fulcanelly.dreamtp.config.MessageCatalog;
 import me.fulcanelly.dreamtp.dream.DreamCoordinator;
 import me.fulcanelly.dreamtp.dream.SharedDreams;
+import me.fulcanelly.dreamtp.dream.commands.DreamStartCommand;
 import me.fulcanelly.dreamtp.dream.eligibility.BedBounceRitual;
 import me.fulcanelly.dreamtp.dream.eligibility.FirstJoinEligibilityStrategy;
 import me.fulcanelly.dreamtp.dream.eligibility.PlayerEligibilityStrategy;
@@ -107,7 +108,7 @@ public final class DreamTpBootstrap {
                     plugin.getLogger());
 
             registerListeners(config, coordinator, messages);
-            registerCommands(points);
+            registerCommands(points, coordinator);
 
             return new DreamTpRuntime(coordinator, schedule, database);
         } catch (RuntimeException | SQLException e) {
@@ -209,8 +210,9 @@ public final class DreamTpBootstrap {
                 plugin);
     }
 
-    private void registerCommands(ShowcasePointRepository points) {
+    private void registerCommands(ShowcasePointRepository points, DreamCoordinator coordinator) {
         var manager = LegacyPaperCommandManager.createNative(plugin, ExecutionCoordinator.simpleCoordinator());
         new DreamPointCommands(points).register(manager);
+        new DreamStartCommand(coordinator, plugin.getServer()).register(manager);
     }
 }
