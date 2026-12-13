@@ -1,39 +1,36 @@
 # Shown as a countdown before the very first dream teleport after join.
 countdown: "Something is about to happen... ({seconds}s)"
 
-# Shown after a protected interaction is cancelled during a dream session.
-# One is picked at random; keep these vague, never mention the plugin/mechanic.
+# A random hint when an interaction is interrupted.
 on-interrupt:
-  - "It was just a dream."
-  - "You weren't supposed to touch that."
-  - "Wrong memory."
-  - "Wake up."
-  - "Nothing happened."
+  - "Wrong thing to touch. Find someone who actually wants your hands on them."
+  - "Quit fondling the scenery. Go flirt with someone."
+  - "That won't get you laid. Try talking to someone."
+  - "Stop playing with buttons. Go make a move."
+  - "Still hiding behind the furniture? Someone here might want your attention."
 
-# Said when a player falls asleep on their own (bed bounces): that dream starts at once, with no countdown line before it.
-# One is picked at random; keep these vague and unsettling, never mention the plugin/mechanic.
+# A random hint when the player enters the experience.
 on-enter:
-  - "The bed is not as soft as it was."
-  - "You close your eyes. Something opens its own."
-  - "Down. Down. Further down."
-  - "Don't count the bounces. They are counting you."
-  - "The ceiling was never that far away."
-  - "Someone has been waiting for you to fall asleep."
-  - "Shh. They can hear you thinking."
-  - "The floor remembers your weight."
-  - "You were already asleep. You just forgot."
-  - "Don't open your eyes. They are already open."
+  - "Looking for sex? Stop pretending you're here for the sightseeing."
+  - "That bed isn't here for decoration. Find someone to share it with."
+  - "Someone here might be up for a one-night stand. Go ask."
+  - "Stop waiting for chemistry. Make eye contact, flirt, and see where it goes."
+  - "You didn't come here to admire the walls. You came to get lucky."
+  - "Find someone you'd rather kiss than talk to."
+  - "Take the next turn. Maybe that's where the trouble starts."
+  - "Want to hook up? Then stop wandering and start flirting."
+  - "A good night doesn't end with you sleeping alone."
+  - "There's more to this place than the view. Go find a willing partner."
 
-# Said when a dream ends, however it ends (the player is back by then if the exit-mode sends them back).
-# One is picked at random.
+# A random hint when the experience ends.
 on-exit:
-  - "You wake up. Something stays behind."
-  - "Everything you saw was true."
-  - "You were never gone. You were just somewhere else."
-  - "Wake up. No. Don't turn around."
-  - "It remembers where you have been."
-  - "The bed is still warm. Not with your warmth."
-  - "You forgot something there. It did not forget you."
-  - "Morning. Or whatever is pretending to be."
-  - "That was not the first time."
-  - "Someone woke up with you."
+  - "Still alone? You had one job: make a move."
+  - "No number, no kiss, no hookup. Impressive."
+  - "You explored every corner except the one with someone in it."
+  - "That bed stayed empty. You know why."
+  - "All night looking for a sign, and not once did you make a move."
+  - "No hookup tonight. Maybe try talking before the sun comes up."
+  - "Someone was waiting for you to make the first move. You blew it."
+  - "You came looking for a good time and left with a sightseeing tour."
+  - "Next time, less wandering. More kissing."
+  - "Your pillow isn't a date. Just saying."
